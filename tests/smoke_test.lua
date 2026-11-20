@@ -434,6 +434,12 @@ check(rowTip:find("Estimated from the addon's data") and not rowTip:find("from t
   "the row does not claim the game's mana it did not get:\n" .. rowTip)
 probe.noCostUnloaded = nil
 ns.UI.Refresh()
+check(frame.summary.text:find("scaled to the ranks the game describes"), "the summary says the estimate is scaled")
+-- With no rank read at all (Lesser Healing Wave has no text), nothing is scaled.
+ns.UI.Open(lhw1.spell)
+check(frame.summary.text:find("%* Amount estimated from the addon's data: the game's text"),
+  "the summary does not claim a scale it could not apply:\n" .. frame.summary.text)
+ns.UI.Open(hw3.spell)
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "healing-wave", 2).id })
 check(table.concat(GameTooltip.lines, "\n"):find("Some of your ranks are estimated"),
@@ -701,6 +707,7 @@ local channelTexts = {
   { "WARLOCK", "drain-soul", { text = "Drains the soul of the target, causing %d Shadow damage over 15 sec.  If the target dies while being drained, the caster gains a Soul Shard." } },
   { "PRIEST", "starshards", { text = "Rains starshards down on the enemy target's head, causing %d Arcane damage over 6 sec." } },
   { "MAGE", "arcane-missiles", { perTick = true, text = "Launches Arcane Missiles at the enemy, causing %d Arcane damage each second for 3 sec." } },
+  { "DRUID", "tranquility", { perTick = true, text = "Regenerates all nearby party members within 20 yards for %d every 2 sec for 10 sec." } },
   { "WARLOCK", "drain-life", { perTick = true, text = "Transfers %d health every 1 sec from the target to the caster.  Lasts 5 sec." } },
   { "WARLOCK", "hellfire", { perTick = true, text = "Ignites the area surrounding the caster, causing %d Fire damage to herself and %d Fire damage to all nearby enemies every 1 sec.  Lasts 15 sec." } },
 }
