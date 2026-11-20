@@ -26,8 +26,9 @@ local function AddAdvice(tooltip, rank)
     Color(GREY, ("level %d, %d %s"):format(analysis.level, ns.Round(analysis.power), ns.PowerLabel(spell))))
 
   -- What this rank does at your level and gear.
-  tooltip:AddLine(("%s: %d %s, %.2f per mana, %d per sec"):format(
-    label, ns.Round(res.total), ns.AmountNoun(spell), res.perMana, ns.Round(res.perSecond)), 1, 1, 1)
+  local speed = ns.SpeedLabel(spell)
+  tooltip:AddLine(("%s: %d %s, %.2f per mana, %d %s"):format(
+    label, ns.Round(res.total), ns.AmountNoun(spell), res.perMana, ns.Round(res.perSecond), speed), 1, 1, 1)
 
   -- Forever's level penalty.
   if res.share <= 0 then
@@ -45,30 +46,33 @@ local function AddAdvice(tooltip, rank)
       or "Not in your spellbook"))
   end
 
-  -- How it compares with the other ranks you have.
+  -- How it compares with the other ranks you have: the best for mana (gold)
+  -- and the best per second of casting (blue, DPS or HPS).
   if best then
+    local C = ns.VERDICT_COLOR
     if res == best then
       local gain = ns.PerManaGain(best, top)
-      local text = "Your best rank per mana"
+      local text = "Best for mana"
       if res ~= top and gain >= 0.005 then
         text = text .. (" (+%s vs %s)"):format(ns.Pct(gain), ns.RankLabel(top.rank))
       end
-      tooltip:AddLine(Color(ns.VERDICT_COLOR.best, text))
+      tooltip:AddLine(Color(C.best, text))
     else
-      local verdict = res.available and Color(ns.VERDICT_COLOR[res.verdict], ns.VERDICT_TEXT[res.verdict] .. ". ") or ""
+      local prefix = ""
+      if res.verdict == "keep" or res.verdict == "drop" then
+        prefix = Color(C[res.verdict], ns.VERDICT_TEXT[res.verdict] .. ". ")
+      end
       local gain = ns.PerManaGain(best, res)
       local compare = gain >= 0 and (ns.Pct(gain) .. " more") or (ns.Pct(-gain) .. " less")
-      tooltip:AddLine(verdict .. Color(ns.VERDICT_COLOR.best, ("Best per mana: %s (%s than this rank)"):format(
+      tooltip:AddLine(prefix .. Color(C.best, ("Best for mana: %s (%s per mana than this rank)"):format(
         ns.RankLabel(best.rank), compare)))
     end
-    if fastest and fastest ~= res then
-      tooltip:AddLine(Color(GREY, ("Most per second: %s (%d per sec)"):format(
-        ns.RankLabel(fastest.rank), ns.Round(fastest.perSecond))))
+    if res == fastest then
+      tooltip:AddLine(Color(C.fastest, ("Best %s (%d per sec)"):format(speed, ns.Round(res.perSecond))))
+    elseif fastest then
+      tooltip:AddLine(Color(C.fastest, ("Best %s: %s (%d per sec)"):format(
+        speed, ns.RankLabel(fastest.rank), ns.Round(fastest.perSecond))))
     end
-  end
-
-  if spell.kind == "damage" and top and res ~= top then
-    tooltip:AddLine(Color(GREY, "For damage, your top rank deals the most per second."))
   end
 
   -- Heal what is missing, no more.

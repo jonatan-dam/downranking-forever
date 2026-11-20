@@ -5,12 +5,12 @@ local _, ns = ...
 local UI = {}
 ns.UI = UI
 
-local CLASS_ORDER = { "PRIEST", "DRUID", "PALADIN", "SHAMAN", "MAGE", "WARLOCK" }
 local KIND_COLOR = {
   heal = { 0.55, 1, 0.55 },
   absorb = { 0.6, 0.85, 1 },
   damage = { 1, 0.6, 0.45 },
 }
+-- The per-second column is titled DPS or HPS for the selected spell.
 local COLUMNS = {
   { key = "rank", title = "Rank", width = 40, justify = "LEFT" },
   { key = "level", title = "Learned", width = 54 },
@@ -18,9 +18,9 @@ local COLUMNS = {
   { key = "cast", title = "Cast", width = 46 },
   { key = "amount", title = "Amount", width = 62 },
   { key = "perMana", title = "Per mana", width = 62 },
-  { key = "perSecond", title = "Per sec", width = 56 },
+  { key = "perSecond", title = "HPS", width = 50 },
   { key = "share", title = "Bonus", width = 52 },
-  { key = "verdict", title = "", width = 110, justify = "LEFT" },
+  { key = "verdict", title = "", width = 128, justify = "LEFT" },
 }
 local MAX_SPELLS, MAX_RANKS = 18, 12
 local LIST_X, LIST_W, TOP = 20, 180, -84
@@ -142,7 +142,7 @@ local function FillRow(row, res, index, analysis)
   c.perMana:SetText(("%.2f"):format(res.perMana))
   c.perSecond:SetText(ns.Round(res.perSecond))
   c.share:SetText(ns.Pct(res.share))
-  c.verdict:SetText(ns.Color(ns.VERDICT_COLOR[res.verdict], ns.VERDICT_TEXT[res.verdict]))
+  c.verdict:SetText(ns.VerdictText(res))
 
   local dim = res.verdict == "unavailable" or res.verdict == "drop"
   for _, col in ipairs(COLUMNS) do
@@ -157,11 +157,15 @@ local function FillRow(row, res, index, analysis)
     elseif res.share < 1 then
       c.share:SetTextColor(1, 0.6, 0.2)
     end
-    if res == analysis.fastest then c.perSecond:SetTextColor(0.4, 0.8, 1) end
+    -- The winning cell of each "best" in its color: per mana gold, per second blue.
+    if res.isBestMana then c.perMana:SetTextColor(1, 0.82, 0) end
+    if res.isFastest then c.perSecond:SetTextColor(0.4, 0.8, 1) end
   end
 
   if res.verdict == "best" then
     row.bg:SetColorTexture(1, 0.82, 0, 0.18)
+  elseif res.verdict == "fastest" then
+    row.bg:SetColorTexture(0.4, 0.8, 1, 0.14)
   elseif index % 2 == 0 then
     row.bg:SetColorTexture(1, 1, 1, 0.05)
   else
@@ -180,19 +184,21 @@ local function Summary(spell, analysis)
   if not best then
     lines[#lines + 1] = ("No rank of %s is available at level %d."):format(ns.GetSpellName(spell), analysis.level)
   else
+    local C = ns.VERDICT_COLOR
+    local speed = ns.SpeedLabel(spell)
     if best == top then
-      lines[#lines + 1] = ("Your top rank, %s, is also the best per mana."):format(ns.RankLabel(top.rank))
+      lines[#lines + 1] = ("Best for mana: %s, your top rank."):format(ns.Color(C.best, ns.RankLabel(best.rank)))
     else
-      lines[#lines + 1] = ("Best per mana: %s, %s more per mana than your top rank (%s)."):format(
-        ns.Color("ffd100", ns.RankLabel(best.rank)), ns.Pct(ns.PerManaGain(best, top)), ns.RankLabel(top.rank))
+      lines[#lines + 1] = ("Best for mana: %s, %s more per mana than your top rank (%s)."):format(
+        ns.Color(C.best, ns.RankLabel(best.rank)), ns.Pct(ns.PerManaGain(best, top)), ns.RankLabel(top.rank))
     end
-    if fastest ~= best then
-      lines[#lines + 1] = ("Most per second of casting: %s."):format(ns.Color("66ccff", ns.RankLabel(fastest.rank)))
-    end
+    lines[#lines + 1] = ("Best %s: %s, %d per second of casting%s."):format(
+      speed, ns.Color(C.fastest, ns.RankLabel(fastest.rank)), ns.Round(fastest.perSecond),
+      fastest == best and ", also the best for mana" or "")
     if spell.kind == "damage" then
-      lines[#lines + 1] = "For damage, cast your top rank: it deals the most per second. A lower rank only saves mana, or is for its effect (like a rank 1 Frostbolt to slow)."
+      lines[#lines + 1] = "Cast the best DPS rank while mana lasts. The best for mana stretches it over a long fight, and a low rank is also worth it for its effect (like a rank 1 Frostbolt to slow)."
     else
-      lines[#lines + 1] = "Cast the best rank when damage is light or mana runs low, a bigger one when you need healing fast, and the smallest one that covers what is missing."
+      lines[#lines + 1] = "Cast the best rank for mana when damage is light or mana runs low, the best HPS rank when you need healing fast, and the smallest one that covers what is missing."
     end
   end
 
@@ -291,24 +297,26 @@ local function CreateMainFrame()
   title:SetText("Downrank Forever")
 
   -- Controls: class, level, spell power.
-  local classButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  classButton:SetSize(LIST_W, 22)
-  classButton:SetPoint("TOPLEFT", LIST_X, -46)
-  classButton:SetScript("OnClick", function()
-    local nextIndex = 1
-    for i, class in ipairs(CLASS_ORDER) do
-      if class == state.class then nextIndex = i % #CLASS_ORDER + 1 end
+  -- The class dropdown uses the client's menu system, as Questie and
+  -- Auctionator do in Forever. Each class is a radio entry; the dropdown shows
+  -- the selected one.
+  local classDropdown = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+  classDropdown:SetWidth(LIST_W)
+  classDropdown:SetPoint("TOPLEFT", LIST_X, -46)
+  classDropdown:SetupMenu(function(_, rootDescription)
+    for _, class in ipairs(ns.CLASS_ORDER) do
+      rootDescription:CreateRadio(ns.ClassLabel(class),
+        function() return state.class == class end,
+        function()
+          state.class = class
+          -- Refresh after the menu has handled the click: it rebuilds the menu.
+          C_Timer.After(0, UI.Refresh)
+          return MenuResponse and MenuResponse.Close
+        end,
+        class)
     end
-    state.class = CLASS_ORDER[nextIndex]
-    UI.Refresh()
   end)
-  classButton:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine("Click to show another class")
-    GameTooltip:Show()
-  end)
-  classButton:SetScript("OnLeave", GameTooltip_Hide)
-  f.classButton = classButton
+  f.classDropdown = classDropdown
 
   local levelLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
   levelLabel:SetPoint("TOPLEFT", TABLE_X, -51)
@@ -379,12 +387,14 @@ local function CreateMainFrame()
   header:SetSize(TABLE_W, LINE_H)
   header:SetPoint("TOPLEFT", TABLE_X, TOP)
   local x = 0
+  f.headers = {}
   for _, col in ipairs(COLUMNS) do
     local fs = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     fs:SetPoint("LEFT", x + 4, 0)
     fs:SetWidth(col.width - 8)
     fs:SetJustifyH(col.justify or "RIGHT")
     fs:SetText(col.title)
+    f.headers[col.key] = fs
     x = x + col.width
   end
 
@@ -410,10 +420,11 @@ end
 function UI.Refresh()
   if not frame or not frame:IsShown() then return end
   if not state.class then
-    state.class = ns.Spells[ns.playerClass or ""] and ns.playerClass or CLASS_ORDER[1]
+    state.class = ns.Spells[ns.playerClass or ""] and ns.playerClass or ns.CLASS_ORDER[1]
   end
 
-  frame.classButton:SetText(ns.ClassLabel(state.class))
+  -- Rebuilding the menu updates the dropdown's text to the selected class.
+  frame.classDropdown:GenerateMenu()
 
   local list = ns.Spells[state.class] or {}
   local spell = SelectedSpell()
@@ -451,6 +462,7 @@ function UI.Refresh()
   if not frame.levelBox:HasFocus() then frame.levelBox:SetText(tostring(level)) end
   if not frame.powerBox:HasFocus() then frame.powerBox:SetText(tostring(ns.Round(power))) end
   frame.powerLabel:SetText(ns.PowerLabel(spell))
+  frame.headers.perSecond:SetText(ns.SpeedLabel(spell))
   frame.modeText:SetText(("%s, %s"):format(
     ns.UsesSpellbook(spell, level) and "Your spellbook" or "Ranks by level",
     analysis.live and "game numbers" or "estimated"))

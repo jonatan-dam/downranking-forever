@@ -10,17 +10,24 @@ local DEFAULTS = {
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
 }
 
+-- Classes in the data, in the order the window's dropdown lists them.
+ns.CLASS_ORDER = {}
+for _, class in ipairs({ "PRIEST", "DRUID", "PALADIN", "SHAMAN", "MAGE", "WARLOCK" }) do
+  if ns.Spells[class] then ns.CLASS_ORDER[#ns.CLASS_ORDER + 1] = class end
+end
+
 ns.SCHOOL_INDEX = { Physical = 1, Holy = 2, Fire = 3, Nature = 4, Frost = 5, Shadow = 6, Arcane = 7 }
 ns.MULTI_SCHOOL = { Frostfire = { 3, 5 } }
 
 ns.VERDICT_TEXT = {
-  best = "Best per mana",
+  best = "Best for mana",
   keep = "Worth a slot",
   drop = "Less efficient",
   unavailable = "Not trained",
 }
 ns.VERDICT_COLOR = {
-  best = "ffd100",
+  best = "ffd100",    -- best for mana: gold
+  fastest = "66ccff", -- best DPS / HPS: blue
   keep = "40ff40",
   drop = "9d9d9d",
   unavailable = "666666",
@@ -86,8 +93,26 @@ end
 
 function ns.AmountNoun(spell)
   if spell.kind == "damage" then return "damage" end
-  if spell.kind == "absorb" then return "absorb" end
-  return "heal"
+  return spell.kind == "absorb" and "absorb" or "heal"
+end
+
+-- What "per second" is called for a spell: DPS for damage, HPS for heals.
+function ns.SpeedLabel(spell)
+  return spell.kind == "damage" and "DPS" or "HPS"
+end
+
+-- A rank's verdict as colored text: "Best for mana", "Best DPS" (or HPS),
+-- "Best for mana + DPS" when it is both, "Worth a slot", "Less efficient"
+-- or "Not trained".
+function ns.VerdictText(res)
+  local C = ns.VERDICT_COLOR
+  local speed = ns.SpeedLabel(res.rank.spell)
+  if res.verdict == "best" and res.isFastest then
+    return ns.Color(C.best, "Best for mana") .. " + " .. ns.Color(C.fastest, speed)
+  elseif res.verdict == "fastest" then
+    return ns.Color(C.fastest, "Best " .. speed)
+  end
+  return ns.Color(C[res.verdict], ns.VERDICT_TEXT[res.verdict])
 end
 
 ---------------------------------------------------------------------------
@@ -243,11 +268,18 @@ function ns.ScanActionBars(level, verbose)
   for _, item in ipairs(found) do
     local res, analysis = item.res, item.analysis
     local rank = res.rank
-    local verdict = ns.Color(ns.VERDICT_COLOR[res.verdict], ns.VERDICT_TEXT[res.verdict])
     local line = ("  %s (%s) keeps %s of its bonus: %s."):format(
-      ns.GetSpellName(rank.spell), ns.RankLabel(rank), ns.Pct(res.share), verdict)
+      ns.GetSpellName(rank.spell), ns.RankLabel(rank), ns.Pct(res.share), ns.VerdictText(res))
+    local others = {}
     if analysis.best and analysis.best ~= res then
-      line = line .. (" Best per mana: %s."):format(ns.RankLabel(analysis.best.rank))
+      others[#others + 1] = "best for mana: " .. ns.RankLabel(analysis.best.rank)
+    end
+    if analysis.fastest and analysis.fastest ~= res then
+      others[#others + 1] = ("best %s: %s"):format(ns.SpeedLabel(rank.spell), ns.RankLabel(analysis.fastest.rank))
+    end
+    if #others > 0 then
+      local text = table.concat(others, ", ")
+      line = line .. " " .. text:sub(1, 1):upper() .. text:sub(2) .. "."
     end
     DEFAULT_CHAT_FRAME:AddMessage(line)
   end

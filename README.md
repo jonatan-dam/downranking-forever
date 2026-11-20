@@ -1,6 +1,6 @@
 # Downrank Forever
 
-A World of Warcraft: Forever addon that shows which rank of each heal and nuke gives you the most for your mana, at your level and with your gear. It accounts for Forever's penalty on old ranks.
+A World of Warcraft: Forever addon that shows which rank of each heal and nuke is best for your mana and which is best per second (DPS or HPS), at your level and with your gear. It accounts for Forever's penalty on old ranks.
 
 For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the rules and data of the [downranking guide](https://foreverchanges.pro/downranking) and the [downrank calculator](https://foreverchanges.pro/downrank-calculator) on foreverchanges.pro (client build 1.60.1.70959).
 
@@ -9,9 +9,9 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 - **Spell tooltips** (spellbook, action bars, chat links) get a short block:
   - what this rank heals or deals at your level and spell power, per mana and per second of casting
   - how much of its spell power bonus it still keeps, and when that runs out
-  - your best rank per mana, and how it compares with your top rank
+  - your best rank for mana (gold) and your best DPS or HPS rank (blue), and how this rank compares
   - with a friendly party or raid member targeted, the cheapest rank that covers their missing health
-- **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best per mana*, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and switch to another class; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
+- **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
 
 Covered: priest, druid, paladin, shaman, mage and warlock heals, shields and damage spells, 68 spells and 424 ranks. Hurricane, Consecration, Blizzard and Rain of Fire are not covered yet because the calculator has no Forever data for them.
@@ -58,7 +58,8 @@ A rank keeps its full bonus for 17 levels after you learn it, then loses 5% of i
 
 The ranks are classified like the guide's table:
 
-- **Best per mana**: the most healing or damage per point of mana.
+- **Best for mana**: the most healing or damage per point of mana.
+- **Best DPS** (damage) or **Best HPS** (heals): the most per second of casting. Instant spells count as a 1.5 second global cooldown. One rank can be both. For damage it is the top rank, as the guide says.
 - **Less efficient**: smaller than the best rank *and* at least 10% less per mana than your top rank, so only worth it for a very small heal.
 - **Worth a slot**: everything else you know.
 

@@ -60,6 +60,8 @@ near(math.floor(hw.results[5].perSecond + 0.5), 175, 0, "HW r5 175 per second")
 check(hw.fastest.rank.rank == 5, "HW fastest rank is the top rank")
 check(hw.results[1].verdict == "keep" and hw.results[2].verdict == "keep", "HW r1/r2 worth a slot at 30")
 check(hw.results[3].verdict == "best", "HW r3 best")
+check(hw.results[3].isBestMana and not hw.results[3].isFastest, "HW r3 is best for mana only")
+check(hw.results[5].verdict == "fastest" and hw.results[5].isFastest, "HW r5 is best HPS")
 check(hw.results[6].verdict == "unavailable", "HW r6 not learnable at 30")
 -- Heal what is missing: 260 missing -> rank 3 (261 to 286) is enough.
 local pick = ns.CheapestCovering(hw, 260)
@@ -113,6 +115,21 @@ for id, rank in pairs(ns.BySpellID) do
   check(rank.id == id and rank.spell.ranks[rank.index] == rank, "index for spell " .. id)
 end
 check(count == 424, "424 ranks indexed, got " .. count)
+
+-- The guide: for damage, the top rank deals the most per second.
+for class, list in pairs(ns.Spells) do
+  for _, s in ipairs(list) do
+    if s.kind == "damage" then
+      for _, level in ipairs({ 30, 45, 60 }) do
+        local a = ns.AnalyzeSpell(s, level, 300, byLevel)
+        if a.top then
+          check(a.fastest == a.top, ("%s/%s at %d: best DPS is rank %d, top rank is %d"):format(
+            class, s.key, level, a.fastest.rank.rank, a.top.rank.rank))
+        end
+      end
+    end
+  end
+end
 
 print(("%d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

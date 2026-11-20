@@ -108,7 +108,8 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
 end
 
 -- Evaluates every rank of a spell and classifies them like the guide's table:
---   best        heals (or deals) the most per point of mana
+--   best        the most per point of mana ("best for mana"); may also be the fastest
+--   fastest     the most per second of casting ("best DPS" or "best HPS")
 --   keep        worth a slot
 --   drop        smaller than the best rank and at least 10% less per mana than
 --               the top rank: only worth it for a very small heal
@@ -132,10 +133,14 @@ function ns.AnalyzeSpell(spell, level, power, isAvailable, evaluate)
   end
 
   for _, res in ipairs(results) do
+    res.isBestMana = res == best
+    res.isFastest = res == fastest
     if not res.available then
       res.verdict = "unavailable"
     elseif res == best then
       res.verdict = "best"
+    elseif res == fastest then
+      res.verdict = "fastest"
     elseif res.total < best.total and res.perMana <= top.perMana * ns.DROP_THRESHOLD then
       res.verdict = "drop"
     else

@@ -88,6 +88,24 @@ end
 function Mock:ClearLines() self.lines = {} end
 function Mock:SetOwner() self.lines = {} end
 function Mock:Insert(text) log("chat insert: " .. text) end
+-- DropdownButton: the generator adds radio entries; the text is the selected one.
+function Mock:SetupMenu(generator)
+  self.menuGenerator = generator
+  self:GenerateMenu()
+end
+function Mock:GenerateMenu()
+  local entries = {}
+  local root = {
+    CreateRadio = function(_, text, isSelected, setSelected, data)
+      entries[#entries + 1] = { text = text, isSelected = isSelected, select = setSelected, data = data }
+    end,
+  }
+  self.menuGenerator(self, root)
+  self.menuEntries = entries
+  for _, entry in ipairs(entries) do
+    if entry.isSelected() then self.text = entry.text end
+  end
+end
 
 ---------------------------------------------------------------------------
 -- Mock API
@@ -264,7 +282,8 @@ tooltipCallback(GameTooltip, { id = hw1.id })
 local tip = table.concat(GameTooltip.lines, "\n")
 print("--- tooltip, Healing Wave rank 1 ---\n" .. tip)
 check(tip:find("Keeps 40%% of its spell power bonus"), "tooltip shows the 40% share")
-check(tip:find("Best per mana: Rank 3"), "tooltip names rank 3 as best")
+check(tip:find("Best for mana: Rank 3"), "tooltip names rank 3 as best for mana")
+check(tip:find("Best HPS: Rank 5 %(175 per sec%)"), "tooltip names rank 5 as best HPS")
 check(tip:find("Target missing 260: Rank 3 covers it for 80 mana"), "tooltip missing-health advice")
 local lineCount = #GameTooltip.lines
 tooltipCallback(GameTooltip, { id = hw1.id })
@@ -274,20 +293,32 @@ GameTooltip:Fire("OnTooltipCleared")
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = hw3.id })
 print("--- tooltip, Healing Wave rank 3 ---\n" .. table.concat(GameTooltip.lines, "\n"))
-check(table.concat(GameTooltip.lines, "\n"):find("Your best rank per mana %(%+30%% vs Rank 5%)"), "rank 3 is best (+30%)")
+check(table.concat(GameTooltip.lines, "\n"):find("Best for mana %(%+30%% vs Rank 5%)"), "rank 3 is best for mana (+30%)")
+GameTooltip:Fire("OnTooltipCleared")
+
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw5.id })
+check(table.concat(GameTooltip.lines, "\n"):find("Best HPS %(175 per sec%)"), "rank 5 is the best HPS")
 GameTooltip:Fire("OnTooltipCleared")
 
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = 999999 })
 check(#GameTooltip.lines == 0, "unknown spells get no lines")
 
--- Damage spell tooltip.
+-- A heal whose description the game has not given yet is estimated.
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = lhw1.id })
+print("--- tooltip, Lesser Healing Wave rank 1 ---\n" .. table.concat(GameTooltip.lines, "\n"))
+check(table.concat(GameTooltip.lines, "\n"):find("Estimated from the addon's data"),
+  "a heal without a readable description says it is estimated")
+GameTooltip:Fire("OnTooltipCleared")
+
+-- A damage spell: school power, DPS wording.
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "lightning-bolt", 1).id })
-print("--- tooltip, Lightning Bolt rank 1 ---\n" .. table.concat(GameTooltip.lines, "\n"))
-check(table.concat(GameTooltip.lines, "\n"):find("Nature damage"), "damage tooltip uses school power")
-check(table.concat(GameTooltip.lines, "\n"):find("Estimated from the addon's data"),
-  "a spell without a readable description says it is estimated")
+tip = table.concat(GameTooltip.lines, "\n")
+print("--- tooltip, Lightning Bolt rank 1 ---\n" .. tip)
+check(tip:find("150 Nature damage") and tip:find("DPS"), "damage tooltip uses Nature damage power and DPS")
 GameTooltip:Fire("OnTooltipCleared")
 
 -- Slash commands and the window.
@@ -295,7 +326,9 @@ SlashCmdList.DOWNRANKFOREVER("")
 local frame = DownrankForeverFrame
 check(frame and frame:IsShown(), "/dr opens the window")
 local row3 = frame.rows[3]
-check(row3:IsShown() and row3.cells.verdict.text:find("Best per mana"), "row 3 is best")
+check(row3:IsShown() and row3.cells.verdict.text:find("Best for mana"), "row 3 is best for mana")
+check(frame.rows[5].cells.verdict.text:find("Best HPS"), "row 5 is best HPS")
+check(frame.headers.perSecond.text == "HPS", "per-second column is HPS for a heal")
 check(frame.rows[6]:IsShown() and frame.rows[6].cells.verdict.text:find("Not trained"), "row 6 not trained")
 check(not frame.rows[11]:IsShown(), "row 11 hidden (10 ranks)")
 check(frame.modeText.text == "Your spellbook, game numbers", "spellbook ranks with game numbers, got "
@@ -336,15 +369,38 @@ check(frame.rows[10]:IsShown() and frame.rows[10].cells.rank.text == 10, "rank 1
 print("--- summary at 60 / 860 ---\n" .. frame.summary.text)
 
 -- Switch spell, class and back.
+SlashCmdList.DOWNRANKFOREVER("lesser healing wave")
+check(frame.powerLabel.text == "Spell Healing", "power label is Spell Healing")
+check(frame.powerBox.text == "860", "the typed Spell Healing applies to every heal, got " .. tostring(frame.powerBox.text))
 SlashCmdList.DOWNRANKFOREVER("lightning bolt")
-check(frame.powerLabel.text == "Nature damage", "power label follows the spell")
+check(frame.powerLabel.text == "Nature damage", "power label follows a damage spell")
 check(frame.powerBox.text == "150", "damage spells use their own power, not the heal override")
-frame.classButton:Fire("OnClick")
-check(frame.classButton.text == "Mage", "class button cycles from Shaman to Mage, got " .. tostring(frame.classButton.text))
-for _ = 1, 6 do frame.classButton:Fire("OnClick") end
-for i, button in ipairs(frame.spellButtons) do
-  if button:IsShown() then button:Fire("OnClick") end
+check(frame.headers.perSecond.text == "DPS", "per-second column is DPS for a damage spell")
+local dpsRow
+for _, row in ipairs(frame.rows) do
+  if row:IsShown() and row.cells.verdict.text:find("DPS") then dpsRow = row end
 end
+check(dpsRow ~= nil, "a Lightning Bolt rank is marked best DPS")
+
+-- Class dropdown.
+local dropdown = frame.classDropdown
+check(dropdown.text == "Shaman", "dropdown shows the open spell's class, got " .. tostring(dropdown.text))
+local labels = {}
+for _, entry in ipairs(dropdown.menuEntries) do labels[#labels + 1] = entry.text end
+check(table.concat(labels, ",") == "Priest,Druid,Paladin,Shaman,Mage,Warlock",
+  "dropdown lists the six classes, got " .. table.concat(labels, ","))
+dropdown.menuEntries[1].select()
+check(dropdown.text == "Priest" and frame.spellButtons[1].text.text == "Lesser Heal",
+  "picking Priest shows priest heals, got " .. tostring(dropdown.text))
+check(frame.modeText.text == "Ranks by level, estimated", "another class is estimated")
+-- Every spell of every class renders.
+for _, entry in ipairs(dropdown.menuEntries) do
+  entry.select()
+  for _, button in ipairs(frame.spellButtons) do
+    if button:IsShown() then button:Fire("OnClick") end
+  end
+end
+check(dropdown.text == "Warlock", "last pick was Warlock")
 SlashCmdList.DOWNRANKFOREVER("") -- close
 check(not frame:IsShown(), "/dr toggles the window closed")
 
@@ -409,16 +465,16 @@ check(not logged("Wear spell power gear"), "no low-power warning at 200 Spell He
 local real = {
   rejuvenation = { "Heals the target for %s over 12 sec.",
     { 33 }, { 50 }, { 95 }, { 131 }, { 171 }, { 207 }, { 287 }, { 379 }, { 499 }, { 647 }, { 779 } },
-  starfire = { "Causes %s to %s Arcane damage to the target.",
-    { 115, 137 }, { 153, 184 }, { 187, 223 }, { 257, 305 }, { 345, 407 }, { 436, 514 }, { 494, 580 } },
-  wrath = { "Causes %s to %s Nature damage to the target.",
-    { 16, 19 }, { 22, 27 }, { 33, 38 }, { 39, 46 }, { 44, 51 }, { 53, 60 }, { 66, 75 }, { 88, 99 } },
   ["healing-touch"] = { "Heals a friendly target for %s to %s.",
     { 40, 55 }, { 96, 121 }, { 191, 236 }, { 341, 416 }, { 514, 621 }, { 645, 777 }, { 822, 982 },
     { "1,075", "1,279" }, { "1,392", "1,648" }, { "1,766", "2,082" }, { "2,143", "2,529" } },
   regrowth = { "Heals a friendly target for %s to %s and another %s over 21 sec.",
     { 90, 105, 92 }, { 166, 189, 155 }, { 235, 268, 225 }, { 296, 335, 295 }, { 371, 420, 365 },
     { 475, 536, 477 }, { 609, 684, 617 }, { 772, 865, 792 }, { 966, "1,079", 995 } },
+  starfire = { "Causes %s to %s Arcane damage to the target.",
+    { 115, 137 }, { 153, 184 }, { 187, 223 }, { 257, 305 }, { 345, 407 }, { 436, 514 }, { 494, 580 } },
+  wrath = { "Causes %s to %s Nature damage to the target.",
+    { 16, 19 }, { 22, 27 }, { 33, 38 }, { 39, 46 }, { 44, 51 }, { 53, 60 }, { 66, 75 }, { 88, 99 } },
   moonfire = { "Burns the enemy for %s to %s Arcane damage and then an additional %s Arcane damage over 12 sec.",
     { 10, 13, 13 }, { 15, 20, 26 }, { 25, 30, 38 }, { 37, 44, 54 }, { 48, 57, 78 }, { 54, 65, 94 },
     { 67, 80, 126 }, { 83, 100, 158 }, { 102, 121, 198 }, { 124, 147, 242 } },
@@ -458,12 +514,12 @@ rs, rv = probeReal("starfire")
 check(rs.full == 7, "real Starfire: all 7 match the rule, got " .. rv)
 rs, rv = probeReal("wrath")
 check(rs.nomatch == 0 and rs.unclear == 8, "real Wrath: too little spell power to tell, got " .. rv)
+rs, rv = probeReal("moonfire")
+check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Moonfire: no contradiction, got " .. rv)
 rs, rv = probeReal("healing-touch")
 check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Healing Touch: no contradiction, got " .. rv)
 rs, rv = probeReal("regrowth")
 check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Regrowth: no contradiction, got " .. rv)
-rs, rv = probeReal("moonfire")
-check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Moonfire: no contradiction, got " .. rv)
 rs, rv = probeReal("tranquility")
 check(rs.nomatch == 0, "real Tranquility: ticks read from 'every 2 sec', got " .. rv)
 

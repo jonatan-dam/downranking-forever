@@ -16,7 +16,7 @@ const num = (n) => {
 };
 
 const PART_TYPES = { undefined: 'direct', periodic: 'periodic', absorb: 'absorb' };
-const KINDS = new Set(['heal', 'damage', 'absorb']);
+const KINDS = new Set(['heal', 'absorb', 'damage']);
 
 function part(p) {
   const type = PART_TYPES[p.type];
@@ -49,9 +49,11 @@ lines.push('ns.Spells = {}');
 let spellCount = 0;
 let rankCount = 0;
 for (const cls of Object.keys(data.classes)) {
+  const spells = data.classes[cls];
+  if (spells.length === 0) continue;
   lines.push('');
   lines.push(`ns.Spells.${cls.toUpperCase()} = {`);
-  for (const s of data.classes[cls]) {
+  for (const s of spells) {
     if (!KINDS.has(s.kind)) throw new Error('unknown kind ' + s.kind);
     // The site leaves the school empty for dual-school spells.
     let school = s.school;
