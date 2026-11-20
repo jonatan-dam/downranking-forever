@@ -1,0 +1,475 @@
+-- Smoke test: loads every addon file against a small mock of the WoW API and
+-- drives the main code paths (events, slash commands, tooltip, window, action
+-- bar check). It catches typos and nil references, not real API behaviour.
+-- Run from the repository root:  lua tests/smoke_test.lua
+local ADDON = "DownrankForever"
+local ns = {}
+local output = {}
+local frames = {}
+
+local function log(text)
+  output[#output + 1] = text
+end
+
+---------------------------------------------------------------------------
+-- Mock widgets
+---------------------------------------------------------------------------
+
+local Mock = {}
+Mock.__index = function(self, key)
+  local method = Mock[key]
+  if method then return method end
+  -- Any other widget method (CamelCase) is a no-op; data fields stay nil.
+  if type(key) == "string" and key:match("^%u") then
+    return function() end
+  end
+end
+
+local function NewObject(kind, name)
+  local o = setmetatable({ kind = kind, name = name, shown = true, text = "", scripts = {}, lines = {} }, Mock)
+  frames[#frames + 1] = o
+  if name then _G[name] = o end
+  return o
+end
+
+function Mock:SetScript(event, fn) self.scripts[event] = fn end
+function Mock:GetScript(event) return self.scripts[event] end
+function Mock:HookScript(event, fn)
+  local old = self.scripts[event]
+  self.scripts[event] = function(...)
+    if old then old(...) end
+    fn(...)
+  end
+end
+function Mock:Fire(event, ...)
+  local fn = self.scripts[event]
+  if fn then fn(self, ...) end
+end
+function Mock:Show()
+  if not self.shown then
+    self.shown = true
+    self:Fire("OnShow")
+  end
+end
+function Mock:Hide()
+  if self.shown then
+    self.shown = false
+    self:Fire("OnHide")
+  end
+end
+function Mock:SetShown(shown)
+  if shown then self:Show() else self:Hide() end
+end
+function Mock:IsShown() return self.shown end
+function Mock:SetText(text)
+  assert(text == nil or type(text) == "string" or type(text) == "number", "SetText got " .. type(text))
+  self.text = text
+end
+function Mock:GetText() return self.text end
+function Mock:HasFocus() return false end
+function Mock:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
+function Mock:CreateFontString() return NewObject("FontString") end
+function Mock:CreateTexture() return NewObject("Texture") end
+function Mock:RegisterEvent(event)
+  assert(type(event) == "string")
+  self.events = self.events or {}
+  self.events[event] = true
+end
+function Mock:UnregisterEvent(event)
+  if self.events then self.events[event] = nil end
+end
+function Mock:AddLine(text)
+  assert(type(text) == "string", "AddLine needs a string")
+  self.lines[#self.lines + 1] = text
+end
+function Mock:AddDoubleLine(left, right)
+  self.lines[#self.lines + 1] = tostring(left) .. " | " .. tostring(right)
+end
+function Mock:ClearLines() self.lines = {} end
+function Mock:SetOwner() self.lines = {} end
+function Mock:Insert(text) log("chat insert: " .. text) end
+
+---------------------------------------------------------------------------
+-- Mock API
+---------------------------------------------------------------------------
+
+UIParent = NewObject("Frame", "UIParent")
+GameTooltip = NewObject("GameTooltip", "GameTooltip")
+ItemRefTooltip = NewObject("GameTooltip", "ItemRefTooltip")
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, text) log(text) end }
+UISpecialFrames = {}
+SlashCmdList = {}
+RANK = "Rank"
+LOCALIZED_CLASS_NAMES_MALE = { SHAMAN = "Shaman", PRIEST = "Priest", DRUID = "Druid" }
+tinsert = table.insert
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+function CreateFrame(kind, name) return NewObject(kind, name) end
+function GameTooltip_Hide() GameTooltip:Hide() end
+
+local level = 30
+local knownIDs = {}
+function UnitLevel() return level end
+function UnitClass() return "Shaman", "SHAMAN" end
+function GetSpellBonusHealing() return 200 end
+function GetSpellBonusDamage(school) return school == 4 and 150 or 0 end
+function InCombatLockdown() return false end
+function IsShiftKeyDown() return true end
+function UnitExists(unit) return unit == "target" end
+function UnitIsDeadOrGhost() return false end
+function UnitIsFriend() return true end
+function UnitIsUnit() return false end
+function UnitInParty() return true end
+function UnitInRaid() return nil end
+function UnitHealth() return 740 end
+function UnitHealthMax() return 1000 end
+function ChatEdit_GetActiveWindow() return NewObject("EditBox") end
+
+-- The game's own numbers: Healing Wave descriptions are generated from the
+-- model and rounded down like the game; other spells have none, so the addon
+-- falls back to its data for them. Switches for later tests: rank 1 without
+-- the penalty (for the probe), a mana cost talent and haste.
+local probe = { spellbook = {}, rank1NoPenalty = false, manaScale = 1, haste = 1 }
+local function round(x) return math.floor(x + 0.5) end
+C_Spell = {
+  GetSpellName = function(id) return nil end, -- force the English fallback
+  GetSpellTexture = function(id) return 136052 end,
+  PickupSpell = function(id) log("pickup " .. id) end,
+  GetSpellDescription = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank or rank.spell.key ~= "healing-wave" then return "" end
+    local res = ns.EvaluateRank(rank, level, 200, (probe.rank1NoPenalty and rank.rank == 1) and 1 or nil)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(res.low), math.floor(res.high))
+  end,
+  GetSpellPowerCost = function(id)
+    local rank = ns.BySpellID[id]
+    local scale = (rank and rank.spell.key == "healing-wave") and probe.manaScale or 1
+    return rank and { { type = 0, name = "MANA", cost = math.floor(rank.mana * scale) } } or {}
+  end,
+  GetSpellInfo = function(id)
+    local rank = ns.BySpellID[id]
+    return rank and { name = rank.spell.name, castTime = round(rank.cast * 1000 / probe.haste) } or nil
+  end,
+}
+C_TooltipInfo = {
+  GetSpellByID = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank then return nil end
+    return { lines = { { leftText = rank.spell.name, rightText = "Rank " .. rank.rank }, { leftText = rank.mana .. " Mana" } } }
+  end,
+}
+Spell = {
+  CreateFromSpellID = function(_, id)
+    return {
+      IsSpellEmpty = function() return ns.BySpellID[id] == nil end,
+      ContinueOnSpellLoad = function(_, callback) callback() end,
+    }
+  end,
+}
+Enum = { SpellBookSpellBank = { Player = 0 }, TooltipDataType = { Spell = 1 } }
+C_SpellBook = {
+  IsSpellKnown = function(id) return knownIDs[id] == true end,
+  IsSpellInSpellBook = function() return false end,
+  GetNumSpellBookSkillLines = function() return 1 end,
+  GetSpellBookSkillLineInfo = function()
+    return { name = "Restoration", itemIndexOffset = 0, numSpellBookItems = #probe.spellbook }
+  end,
+  GetSpellBookItemInfo = function(index) return probe.spellbook[index] end,
+}
+function GetBuildInfo() return "1.60.1", "70959", "Nov 1 2026", 16001 end
+function GetLocale() return "enUS" end
+function date() return "2026-11-20 12:00" end
+C_Timer = { After = function(_, fn) fn() end }
+
+local tooltipCallback
+TooltipDataProcessor = {
+  AddTooltipPostCall = function(dataType, fn)
+    assert(dataType == Enum.TooltipDataType.Spell)
+    tooltipCallback = fn
+  end,
+}
+
+local actions = {}
+function GetActionInfo(slot)
+  local a = actions[slot]
+  if a then return a[1], a[2], a[3] end
+end
+function GetMacroSpell(index) return index == 7 and knownIDs.macroSpell or nil end
+
+---------------------------------------------------------------------------
+-- Load the addon
+---------------------------------------------------------------------------
+
+local files = {}
+if io and io.lines then
+  for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
+    if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
+  end
+else -- minimal Lua builds (e.g. fengari) have no io.lines
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Probe.lua" }
+end
+assert(#files == 7, "expected 7 files in the toc")
+for _, file in ipairs(files) do
+  local chunk = assert(loadfile(ADDON .. "/" .. file))
+  chunk(ADDON, ns)
+end
+
+local function spellRank(class, key, rank)
+  for _, s in ipairs(ns.Spells[class]) do
+    if s.key == key then return s.ranks[rank] end
+  end
+end
+
+local hw1, hw3, hw5 = spellRank("SHAMAN", "healing-wave", 1), spellRank("SHAMAN", "healing-wave", 3),
+  spellRank("SHAMAN", "healing-wave", 5)
+local lhw1 = spellRank("SHAMAN", "lesser-healing-wave", 1)
+knownIDs[hw5.id] = true  -- the client only reports the top rank
+knownIDs[lhw1.id] = true
+knownIDs.macroSpell = hw3.id
+probe.spellbook[1] = { spellID = hw5.id, name = "Healing Wave", subName = "Rank 5" }
+probe.spellbook[2] = { spellID = lhw1.id, name = "Lesser Healing Wave", subName = "Rank 1" }
+probe.spellbook[3] = { spellID = 2645, name = "Ghost Wolf", subName = "" }
+actions[1] = { "spell", hw1.id }
+actions[2] = { "macro", 7 }
+actions[3] = { "spell", hw5.id }
+
+local eventFrame
+for _, f in ipairs(frames) do
+  if f.scripts.OnEvent then eventFrame = f end
+end
+assert(eventFrame, "no event frame")
+
+local failures = 0
+local function check(cond, msg)
+  if not cond then
+    failures = failures + 1
+    print("FAIL: " .. msg)
+  end
+end
+local function logged(pattern)
+  for _, text in ipairs(output) do
+    if text:find(pattern) then return true end
+  end
+  return false
+end
+
+eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
+eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
+check(ns.db and ns.db.tooltip == true and ns.db.rankMode == "known", "defaults applied")
+check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
+check(ns.IsRankKnown(hw1) and ns.IsRankKnown(hw3), "lower ranks count as known")
+check(not ns.IsRankKnown(spellRank("SHAMAN", "healing-wave", 6)), "rank 6 not known")
+
+-- Tooltip on Healing Wave rank 1 with a party member missing 260 health.
+tooltipCallback(GameTooltip, { id = hw1.id })
+local tip = table.concat(GameTooltip.lines, "\n")
+print("--- tooltip, Healing Wave rank 1 ---\n" .. tip)
+check(tip:find("Keeps 40%% of its spell power bonus"), "tooltip shows the 40% share")
+check(tip:find("Best per mana: Rank 3"), "tooltip names rank 3 as best")
+check(tip:find("Target missing 260: Rank 3 covers it for 80 mana"), "tooltip missing-health advice")
+local lineCount = #GameTooltip.lines
+tooltipCallback(GameTooltip, { id = hw1.id })
+check(#GameTooltip.lines == lineCount, "no duplicate lines on a repeated post call")
+GameTooltip:Fire("OnTooltipCleared")
+
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw3.id })
+print("--- tooltip, Healing Wave rank 3 ---\n" .. table.concat(GameTooltip.lines, "\n"))
+check(table.concat(GameTooltip.lines, "\n"):find("Your best rank per mana %(%+30%% vs Rank 5%)"), "rank 3 is best (+30%)")
+GameTooltip:Fire("OnTooltipCleared")
+
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = 999999 })
+check(#GameTooltip.lines == 0, "unknown spells get no lines")
+
+-- Damage spell tooltip.
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "lightning-bolt", 1).id })
+print("--- tooltip, Lightning Bolt rank 1 ---\n" .. table.concat(GameTooltip.lines, "\n"))
+check(table.concat(GameTooltip.lines, "\n"):find("Nature damage"), "damage tooltip uses school power")
+check(table.concat(GameTooltip.lines, "\n"):find("Estimated from the addon's data"),
+  "a spell without a readable description says it is estimated")
+GameTooltip:Fire("OnTooltipCleared")
+
+-- Slash commands and the window.
+SlashCmdList.DOWNRANKFOREVER("")
+local frame = DownrankForeverFrame
+check(frame and frame:IsShown(), "/dr opens the window")
+local row3 = frame.rows[3]
+check(row3:IsShown() and row3.cells.verdict.text:find("Best per mana"), "row 3 is best")
+check(frame.rows[6]:IsShown() and frame.rows[6].cells.verdict.text:find("Not trained"), "row 6 not trained")
+check(not frame.rows[11]:IsShown(), "row 11 hidden (10 ranks)")
+check(frame.modeText.text == "Your spellbook, game numbers", "spellbook ranks with game numbers, got "
+  .. tostring(frame.modeText.text))
+-- 261.7 to 285.7 in the model shows as 261 to 285 in game: middle 273, not 274.
+check(row3.cells.amount.text == "273", "row 3 amount from the game, got " .. tostring(row3.cells.amount.text))
+print("--- summary ---\n" .. frame.summary.text)
+
+-- A mana talent and haste show up because they come from the game.
+probe.manaScale, probe.haste = 0.9, 1.15
+ns.UI.Refresh()
+check(row3.cells.mana.text == 72, "row 3 mana after a 10% talent, got " .. tostring(row3.cells.mana.text))
+check(row3.cells.cast.text == "2.2s", "row 3 cast time with 15% haste, got " .. tostring(row3.cells.cast.text))
+probe.manaScale, probe.haste = 1, 1
+
+-- /dr numbers data shows the estimate instead.
+SlashCmdList.DOWNRANKFOREVER("numbers data")
+check(frame.modeText.text == "Your spellbook, estimated" and row3.cells.amount.text == "274",
+  "/dr numbers data uses the estimate")
+SlashCmdList.DOWNRANKFOREVER("numbers game")
+check(ns.db.gameNumbers == true and row3.cells.amount.text == "273", "/dr numbers game switches back")
+
+row3:Fire("OnEnter")
+check(#GameTooltip.lines > 5, "row tooltip has details")
+row3:Fire("OnDragStart")
+check(logged("pickup " .. hw3.id), "dragging a row picks up the spell")
+row3:Fire("OnClick")
+check(logged("chat insert: /cast Healing Wave%(Rank 3%)"), "shift-click inserts the macro")
+
+-- What-if level 60 with 860 Spell Healing.
+frame.levelBox.text = "60"
+frame.levelBox:Fire("OnEditFocusLost")
+frame.powerBox.text = "860"
+frame.powerBox:Fire("OnEditFocusLost")
+check(frame.modeText.text == "Ranks by level, estimated", "what-if level is estimated by learn level, got "
+  .. tostring(frame.modeText.text))
+check(frame.rows[10]:IsShown() and frame.rows[10].cells.rank.text == 10, "rank 10 shown at 60")
+print("--- summary at 60 / 860 ---\n" .. frame.summary.text)
+
+-- Switch spell, class and back.
+SlashCmdList.DOWNRANKFOREVER("lightning bolt")
+check(frame.powerLabel.text == "Nature damage", "power label follows the spell")
+check(frame.powerBox.text == "150", "damage spells use their own power, not the heal override")
+frame.classButton:Fire("OnClick")
+check(frame.classButton.text == "Mage", "class button cycles from Shaman to Mage, got " .. tostring(frame.classButton.text))
+for _ = 1, 6 do frame.classButton:Fire("OnClick") end
+for i, button in ipairs(frame.spellButtons) do
+  if button:IsShown() then button:Fire("OnClick") end
+end
+SlashCmdList.DOWNRANKFOREVER("") -- close
+check(not frame:IsShown(), "/dr toggles the window closed")
+
+SlashCmdList.DOWNRANKFOREVER("help")
+SlashCmdList.DOWNRANKFOREVER("tooltip")
+check(ns.db.tooltip == false, "/dr tooltip toggles off")
+SlashCmdList.DOWNRANKFOREVER("tooltip")
+SlashCmdList.DOWNRANKFOREVER("mode level")
+check(ns.db.rankMode == "level", "/dr mode level")
+SlashCmdList.DOWNRANKFOREVER("mode known")
+SlashCmdList.DOWNRANKFOREVER("nonsense words")
+check(logged("unknown command or spell"), "unknown input is reported")
+
+-- Action bar check.
+output = {}
+SlashCmdList.DOWNRANKFOREVER("check")
+print("--- /dr check ---\n" .. table.concat(output, "\n"))
+check(logged("Healing Wave %(Rank 1%) keeps 40%%"), "bar check flags rank 1")
+check(not logged("Rank 5%)"), "bar check ignores the full-bonus top rank")
+
+-- Level up: alerts run at the new level.
+output = {}
+level = 31
+eventFrame:Fire("OnEvent", "PLAYER_LEVEL_UP", 31)
+check(logged("Level 31") and logged("keeps 35%%"), "level-up alert at 31")
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+
+-- Probe: every Shaman rank, compared with the model.
+level = 30
+probe.rank1NoPenalty = true
+output = {}
+SlashCmdList.DOWNRANKFOREVER("probe")
+print("--- /dr probe ---\n" .. table.concat(output, "\n"))
+local report = ns.db.probe
+local shamanRanks = 0
+for _, s in ipairs(ns.Spells.SHAMAN) do shamanRanks = shamanRanks + #s.ranks end
+local sum = report and report.summary
+check(sum and sum.ranks == shamanRanks, "probe covers every Shaman rank")
+check(sum and sum.full == 9 and sum.nopenalty == 1, "9 Healing Wave descriptions match, rank 1 lacks the penalty")
+check(sum and sum.empty == shamanRanks - 10, "other spells have no description")
+check(sum and sum.penaltyShown == 2, "penalty visible on Healing Wave ranks 2 and 3")
+check(sum and sum.manaSame == shamanRanks and sum.manaDiff == 0, "mana costs match the data")
+check(sum and sum.castDiff == 0 and sum.castMissing == 0, "cast times match the data")
+check(sum and sum.learnedMissing == shamanRanks, "no learn-level API in the mock")
+check(report and #report.spellbook == 2 and report.spellbookTotal == 3, "spellbook scan keeps the addon's spells")
+check(report and report.apis.description == "C_Spell.GetSpellDescription", "description API detected")
+check(report and report.ranks[1].tooltip == "Healing Wave | (Rank 1) | 25 Mana", "tooltip lines recorded")
+check(logged("type /reload to save"), "probe tells you to /reload")
+
+output = {}
+SlashCmdList.DOWNRANKFOREVER("probe healing wave")
+print("--- /dr probe healing wave (first lines) ---\n" .. table.concat(output, "\n", 1, 6))
+check(logged("Rank 1 .*%[nopenalty%]") and logged("Rank 3 .*%[full%]"), "per-rank probe lines")
+check(ns.db.probeSpells["healing-wave"].summary.ranks == 10, "single-spell probe covers its 10 ranks")
+check(ns.db.probe.summary.ranks == shamanRanks, "single-spell probe keeps the class report")
+check(not logged("Wear spell power gear"), "no low-power warning at 200 Spell Healing")
+
+-- Real descriptions from a level 31 druid with 4 spell power (game build
+-- 1.60.1.70959). Shown amounts are rounded down, and the data's min-max
+-- ranges are a point or two narrower than the game's.
+local real = {
+  rejuvenation = { "Heals the target for %s over 12 sec.",
+    { 33 }, { 50 }, { 95 }, { 131 }, { 171 }, { 207 }, { 287 }, { 379 }, { 499 }, { 647 }, { 779 } },
+  starfire = { "Causes %s to %s Arcane damage to the target.",
+    { 115, 137 }, { 153, 184 }, { 187, 223 }, { 257, 305 }, { 345, 407 }, { 436, 514 }, { 494, 580 } },
+  wrath = { "Causes %s to %s Nature damage to the target.",
+    { 16, 19 }, { 22, 27 }, { 33, 38 }, { 39, 46 }, { 44, 51 }, { 53, 60 }, { 66, 75 }, { 88, 99 } },
+  ["healing-touch"] = { "Heals a friendly target for %s to %s.",
+    { 40, 55 }, { 96, 121 }, { 191, 236 }, { 341, 416 }, { 514, 621 }, { 645, 777 }, { 822, 982 },
+    { "1,075", "1,279" }, { "1,392", "1,648" }, { "1,766", "2,082" }, { "2,143", "2,529" } },
+  regrowth = { "Heals a friendly target for %s to %s and another %s over 21 sec.",
+    { 90, 105, 92 }, { 166, 189, 155 }, { 235, 268, 225 }, { 296, 335, 295 }, { 371, 420, 365 },
+    { 475, 536, 477 }, { 609, 684, 617 }, { 772, 865, 792 }, { 966, "1,079", 995 } },
+  moonfire = { "Burns the enemy for %s to %s Arcane damage and then an additional %s Arcane damage over 12 sec.",
+    { 10, 13, 13 }, { 15, 20, 26 }, { 25, 30, 38 }, { 37, 44, 54 }, { 48, 57, 78 }, { 54, 65, 94 },
+    { 67, 80, 126 }, { 83, 100, 158 }, { 102, 121, 198 }, { 124, 147, 242 } },
+  tranquility = { "Regenerates all nearby party members within 20 yards for %s every 2 sec for 10 sec.",
+    { 87 }, { 129 }, { 196 }, { 285 } },
+}
+local savedDescription, savedLevel = C_Spell.GetSpellDescription, level
+local savedDamage = GetSpellBonusDamage
+C_Spell.GetSpellDescription = function(id)
+  local rank = ns.BySpellID[id]
+  local spell = rank and real[rank.spell.key]
+  if not spell then return "" end
+  local unpackValues = unpack or table.unpack
+  return spell[1]:format(unpackValues(spell[rank.rank + 1]))
+end
+GetSpellBonusHealing = function() return 4 end
+GetSpellBonusDamage = function() return 4 end
+level = 31
+
+local function probeReal(key)
+  output = {}
+  SlashCmdList.DOWNRANKFOREVER("probe " .. key:gsub("-", " "))
+  local report = ns.db.probeSpells[key]
+  local verdicts = {}
+  for _, entry in ipairs(report.ranks) do
+    verdicts[#verdicts + 1] = ("%d=%s(%s/%s)"):format(entry.rank, entry.verdict,
+      tostring(entry.measuredShare), tostring(entry.noise))
+  end
+  return report.summary, table.concat(verdicts, " ")
+end
+
+local rs, rv = probeReal("rejuvenation")
+check(rs.full == 11, "real Rejuvenation: all 11 match the rule, got " .. rv)
+check(rs.penaltyShown == 2, "real Rejuvenation: ranks 1 and 2 show the penalty, got " .. rv)
+check(logged("Wear spell power gear"), "low-power warning at 4 spell power")
+rs, rv = probeReal("starfire")
+check(rs.full == 7, "real Starfire: all 7 match the rule, got " .. rv)
+rs, rv = probeReal("wrath")
+check(rs.nomatch == 0 and rs.unclear == 8, "real Wrath: too little spell power to tell, got " .. rv)
+rs, rv = probeReal("healing-touch")
+check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Healing Touch: no contradiction, got " .. rv)
+rs, rv = probeReal("regrowth")
+check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Regrowth: no contradiction, got " .. rv)
+rs, rv = probeReal("moonfire")
+check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Moonfire: no contradiction, got " .. rv)
+rs, rv = probeReal("tranquility")
+check(rs.nomatch == 0, "real Tranquility: ticks read from 'every 2 sec', got " .. rv)
+
+C_Spell.GetSpellDescription, level = savedDescription, savedLevel
+GetSpellBonusHealing = function() return 200 end
+GetSpellBonusDamage = savedDamage
+
+print(failures == 0 and "smoke test passed" or (failures .. " smoke failures"))
+os.exit(failures == 0 and 0 or 1)

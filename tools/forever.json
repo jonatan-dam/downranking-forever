@@ -1,0 +1,8357 @@
+{
+ "builds": {
+  "forever": "1.60.1.70959",
+  "classic": "1.15.9.69722"
+ },
+ "classes": {
+  "priest": [
+   {
+    "id": "lesser-heal",
+    "name": "Lesser Heal",
+    "tab": "Holy",
+    "icon": "spell_holy_lesserheal",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2050,
+      "level": 1,
+      "max_level": 3,
+      "mana": 30,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 51,
+        "variance": 0.1961,
+        "per_level": 0.3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 2052,
+      "level": 4,
+      "max_level": 9,
+      "mana": 45,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 94,
+        "variance": 0.1795,
+        "per_level": 0.7,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 2053,
+      "level": 10,
+      "max_level": 15,
+      "mana": 75,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 163,
+        "variance": 0.1507,
+        "per_level": 1.2,
+        "coef": 0.714
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "renew",
+    "name": "Renew",
+    "tab": "Holy",
+    "icon": "spell_holy_renew",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 139,
+      "level": 8,
+      "max_level": 13,
+      "mana": 30,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 9,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 6074,
+      "level": 14,
+      "max_level": 19,
+      "mana": 65,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 15,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 6075,
+      "level": 20,
+      "max_level": 25,
+      "mana": 105,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 25,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 6076,
+      "level": 26,
+      "max_level": 31,
+      "mana": 140,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 32,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 6077,
+      "level": 32,
+      "max_level": 37,
+      "mana": 170,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 41,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6078,
+      "level": 38,
+      "max_level": 43,
+      "mana": 205,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 54,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10927,
+      "level": 44,
+      "max_level": 49,
+      "mana": 250,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 74,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10928,
+      "level": 50,
+      "max_level": 55,
+      "mana": 305,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 102,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10929,
+      "level": 56,
+      "max_level": 61,
+      "mana": 365,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 134,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 25315,
+      "level": 60,
+      "max_level": 65,
+      "mana": 410,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 166,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "heal",
+    "name": "Heal",
+    "tab": "Holy",
+    "icon": "spell_holy_heal02",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2054,
+      "level": 16,
+      "max_level": 21,
+      "mana": 155,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 270,
+        "variance": 0.1447,
+        "per_level": 2,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 2055,
+      "level": 22,
+      "max_level": 27,
+      "mana": 205,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 375,
+        "variance": 0.1348,
+        "per_level": 2.9,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 6063,
+      "level": 28,
+      "max_level": 33,
+      "mana": 255,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 523,
+        "variance": 0.1258,
+        "per_level": 4,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 6064,
+      "level": 34,
+      "max_level": 39,
+      "mana": 305,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 651,
+        "variance": 0.1214,
+        "per_level": 4.5,
+        "coef": 0.857
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "flash-heal",
+    "name": "Flash Heal",
+    "tab": "Holy",
+    "icon": "spell_holy_flashheal",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2061,
+      "level": 20,
+      "max_level": 25,
+      "mana": 125,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 194,
+        "variance": 0.2047,
+        "per_level": 1.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 9472,
+      "level": 26,
+      "max_level": 31,
+      "mana": 155,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 249,
+        "variance": 0.1958,
+        "per_level": 2.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 9473,
+      "level": 32,
+      "max_level": 37,
+      "mana": 185,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 312,
+        "variance": 0.1833,
+        "per_level": 2.5,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 9474,
+      "level": 38,
+      "max_level": 43,
+      "mana": 215,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 383,
+        "variance": 0.1777,
+        "per_level": 2.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10915,
+      "level": 44,
+      "max_level": 49,
+      "mana": 265,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 507,
+        "variance": 0.1728,
+        "per_level": 3.3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10916,
+      "level": 50,
+      "max_level": 55,
+      "mana": 315,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 644,
+        "variance": 0.1705,
+        "per_level": 3.7,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10917,
+      "level": 56,
+      "max_level": 61,
+      "mana": 380,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 825,
+        "variance": 0.165,
+        "per_level": 4.2,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "prayer-of-healing",
+    "name": "Prayer of Healing",
+    "tab": "Holy",
+    "icon": "spell_holy_prayerofhealing02",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 596,
+      "level": 30,
+      "max_level": 39,
+      "mana": 410,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 178,
+        "variance": 0.0643,
+        "per_level": 0.8,
+        "coef": 0.286
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 996,
+      "level": 40,
+      "max_level": 49,
+      "mana": 560,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 265,
+        "variance": 0.0611,
+        "per_level": 1,
+        "coef": 0.286
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 10960,
+      "level": 50,
+      "max_level": 59,
+      "mana": 770,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 401,
+        "variance": 0.0562,
+        "per_level": 1.3,
+        "coef": 0.286
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10961,
+      "level": 60,
+      "max_level": 69,
+      "mana": 1030,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 583,
+        "variance": 0.0539,
+        "per_level": 1.5,
+        "coef": 0.286
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 25316,
+      "level": 60,
+      "max_level": 69,
+      "mana": 1070,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 649,
+        "variance": 0.0542,
+        "per_level": 1.6,
+        "coef": 0.286
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "greater-heal",
+    "name": "Greater Heal",
+    "tab": "Holy",
+    "icon": "spell_holy_greaterheal",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2060,
+      "level": 40,
+      "max_level": 45,
+      "mana": 370,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 844,
+        "variance": 0.1192,
+        "per_level": 5.1,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 10963,
+      "level": 46,
+      "max_level": 51,
+      "mana": 455,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1099,
+        "variance": 0.1148,
+        "per_level": 5.8,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 10964,
+      "level": 52,
+      "max_level": 57,
+      "mana": 545,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1403,
+        "variance": 0.1129,
+        "per_level": 6.6,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10965,
+      "level": 58,
+      "max_level": 63,
+      "mana": 655,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1782,
+        "variance": 0.1094,
+        "per_level": 7.5,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 25314,
+      "level": 60,
+      "max_level": 65,
+      "mana": 710,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1960,
+        "variance": 0.1096,
+        "per_level": 8.1,
+        "coef": 0.857
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "power-word-shield",
+    "name": "Power Word: Shield",
+    "tab": "Discipline",
+    "icon": "spell_holy_powerwordshield",
+    "kind": "absorb",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 17,
+      "level": 6,
+      "max_level": 11,
+      "mana": 45,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 44,
+        "per_level": 0.8,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 592,
+      "level": 12,
+      "max_level": 17,
+      "mana": 80,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 86,
+        "per_level": 1.2,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 600,
+      "level": 18,
+      "max_level": 23,
+      "mana": 130,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 154,
+        "per_level": 1.6,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 3747,
+      "level": 24,
+      "max_level": 29,
+      "mana": 175,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 226,
+        "per_level": 2,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 6065,
+      "level": 30,
+      "max_level": 35,
+      "mana": 210,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 291,
+        "per_level": 2.3,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6066,
+      "level": 36,
+      "max_level": 41,
+      "mana": 250,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 368,
+        "per_level": 2.6,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10898,
+      "level": 42,
+      "max_level": 47,
+      "mana": 300,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 470,
+        "per_level": 3,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10899,
+      "level": 48,
+      "max_level": 53,
+      "mana": 355,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 591,
+        "per_level": 3.4,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10900,
+      "level": 54,
+      "max_level": 59,
+      "mana": 425,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 749,
+        "per_level": 3.9,
+        "coef": 0.1
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 10901,
+      "level": 60,
+      "max_level": 65,
+      "mana": 500,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "absorb",
+        "effect": "absorb",
+        "base": 928,
+        "per_level": 4.3,
+        "coef": 0.1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "starshards",
+    "name": "Starshards",
+    "tab": "Discipline",
+    "icon": "spell_arcane_starfire",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 10797,
+      "level": 10,
+      "max_level": 16,
+      "mana": 50,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 27,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 19296,
+      "level": 18,
+      "max_level": 24,
+      "mana": 85,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 50,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 19299,
+      "level": 26,
+      "max_level": 32,
+      "mana": 140,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 88,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 19302,
+      "level": 34,
+      "max_level": 40,
+      "mana": 190,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 127,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 19303,
+      "level": 42,
+      "max_level": 48,
+      "mana": 245,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 178,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 19304,
+      "level": 50,
+      "max_level": 56,
+      "mana": 300,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 240,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 19305,
+      "level": 58,
+      "max_level": 64,
+      "mana": 350,
+      "cast": 6000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 300,
+        "coef": 0.167,
+        "ticks": 6
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "smite",
+    "name": "Smite",
+    "tab": "Holy",
+    "icon": "spell_holy_holysmite",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 585,
+      "level": 1,
+      "max_level": 6,
+      "mana": 20,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 15,
+        "variance": 0.2667,
+        "per_level": 0.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 591,
+      "level": 6,
+      "max_level": 11,
+      "mana": 30,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 27,
+        "variance": 0.2143,
+        "per_level": 0.3,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 598,
+      "level": 14,
+      "max_level": 19,
+      "mana": 60,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 45,
+        "variance": 0.1379,
+        "per_level": 0.5,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 984,
+      "level": 22,
+      "max_level": 27,
+      "mana": 95,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 60,
+        "variance": 0.1429,
+        "per_level": 0.7,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 1004,
+      "level": 30,
+      "max_level": 35,
+      "mana": 140,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 81,
+        "variance": 0.125,
+        "per_level": 1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6060,
+      "level": 38,
+      "max_level": 43,
+      "mana": 185,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 94,
+        "variance": 0.1239,
+        "per_level": 1.1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10933,
+      "level": 46,
+      "max_level": 51,
+      "mana": 230,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 126,
+        "variance": 0.118,
+        "per_level": 1.1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10934,
+      "level": 54,
+      "max_level": 59,
+      "mana": 280,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 170,
+        "variance": 0.112,
+        "per_level": 1.3,
+        "coef": 0.714
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "chastise",
+    "name": "Chastise",
+    "tab": "Holy",
+    "icon": "spell_holy_chastise",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1277331,
+      "level": 20,
+      "max_level": 29,
+      "mana": 50,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 46,
+        "variance": 0.12,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1277332,
+      "level": 30,
+      "max_level": 39,
+      "mana": 100,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 93,
+        "variance": 0.12,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1277333,
+      "level": 40,
+      "max_level": 49,
+      "mana": 135,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 140,
+        "variance": 0.12,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 1277334,
+      "level": 50,
+      "max_level": 59,
+      "mana": 180,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 214,
+        "variance": 0.12,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 1277335,
+      "level": 60,
+      "max_level": 69,
+      "mana": 225,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 289,
+        "variance": 0.12,
+        "coef": 0.143
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "holy-fire",
+    "name": "Holy Fire",
+    "tab": "Holy",
+    "icon": "spell_holy_searinglight",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 14914,
+      "level": 20,
+      "max_level": 24,
+      "mana": 85,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 54,
+        "variance": 0.2273,
+        "per_level": 1.3,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 4,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 15262,
+      "level": 24,
+      "max_level": 30,
+      "mana": 95,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 63,
+        "variance": 0.2222,
+        "per_level": 1.4,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 5,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 15263,
+      "level": 30,
+      "max_level": 36,
+      "mana": 125,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 80,
+        "variance": 0.2282,
+        "per_level": 1.5,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 15264,
+      "level": 36,
+      "max_level": 42,
+      "mana": 145,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 92,
+        "variance": 0.2353,
+        "per_level": 1.5,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 7,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 15265,
+      "level": 42,
+      "max_level": 48,
+      "mana": 170,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 106,
+        "variance": 0.2338,
+        "per_level": 1.5,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 9,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 15266,
+      "level": 48,
+      "max_level": 54,
+      "mana": 200,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 139,
+        "variance": 0.2361,
+        "per_level": 1.7,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 15267,
+      "level": 54,
+      "max_level": 60,
+      "mana": 230,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 173,
+        "variance": 0.2377,
+        "per_level": 1.9,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 13,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 15261,
+      "level": 60,
+      "max_level": 66,
+      "mana": 255,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 208,
+        "variance": 0.2338,
+        "per_level": 2,
+        "coef": 0.75
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 15,
+        "coef": 0.05,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "holy-nova",
+    "name": "Holy Nova",
+    "tab": "Holy",
+    "icon": "spell_holy_holynova",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 15237,
+      "level": 20,
+      "max_level": 26,
+      "mana": 185,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 27,
+        "variance": 0.1333,
+        "per_level": 0.2,
+        "coef": 0.107
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 15430,
+      "level": 28,
+      "max_level": 34,
+      "mana": 290,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 49,
+        "variance": 0.1481,
+        "per_level": 0.4,
+        "coef": 0.107
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 15431,
+      "level": 36,
+      "max_level": 42,
+      "mana": 400,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 75,
+        "variance": 0.1463,
+        "per_level": 0.6,
+        "coef": 0.107
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 27799,
+      "level": 44,
+      "max_level": 50,
+      "mana": 520,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 106,
+        "variance": 0.1404,
+        "per_level": 0.8,
+        "coef": 0.107
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 27800,
+      "level": 52,
+      "max_level": 58,
+      "mana": 635,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 143,
+        "variance": 0.1457,
+        "per_level": 1,
+        "coef": 0.107
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 27801,
+      "level": 60,
+      "max_level": 66,
+      "mana": 750,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 187,
+        "variance": 0.1436,
+        "per_level": 1.2,
+        "coef": 0.107
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "shadow-word-pain",
+    "name": "Shadow Word: Pain",
+    "tab": "Shadow Magic",
+    "icon": "spell_shadow_shadowwordpain",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 589,
+      "level": 4,
+      "mana": 25,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 5,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 594,
+      "level": 10,
+      "mana": 50,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 970,
+      "level": 18,
+      "mana": 95,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 18,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 992,
+      "level": 26,
+      "mana": 155,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 30,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 2767,
+      "level": 34,
+      "mana": 230,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 48,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10892,
+      "level": 42,
+      "mana": 305,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 71,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10893,
+      "level": 50,
+      "mana": 385,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 97,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10894,
+      "level": 58,
+      "mana": 470,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 127,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "mind-blast",
+    "name": "Mind Blast",
+    "tab": "Shadow Magic",
+    "icon": "spell_shadow_unholyfrenzy",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8092,
+      "level": 10,
+      "max_level": 15,
+      "mana": 50,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 39,
+        "variance": 0.0976,
+        "per_level": 0.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8102,
+      "level": 16,
+      "max_level": 21,
+      "mana": 80,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 68,
+        "variance": 0.08,
+        "per_level": 0.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8103,
+      "level": 22,
+      "max_level": 27,
+      "mana": 110,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 101,
+        "variance": 0.069,
+        "per_level": 1.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8104,
+      "level": 28,
+      "max_level": 33,
+      "mana": 150,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 151,
+        "variance": 0.0581,
+        "per_level": 1.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8105,
+      "level": 34,
+      "max_level": 39,
+      "mana": 185,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 196,
+        "variance": 0.0625,
+        "per_level": 1.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 8106,
+      "level": 40,
+      "max_level": 45,
+      "mana": 225,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 258,
+        "variance": 0.0625,
+        "per_level": 1.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10945,
+      "level": 46,
+      "max_level": 51,
+      "mana": 265,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 324,
+        "variance": 0.0562,
+        "per_level": 2.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10946,
+      "level": 52,
+      "max_level": 57,
+      "mana": 310,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 405,
+        "variance": 0.0549,
+        "per_level": 2.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10947,
+      "level": 58,
+      "max_level": 63,
+      "mana": 350,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 485,
+        "variance": 0.0542,
+        "per_level": 2.6,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "devouring-plague",
+    "name": "Devouring Plague",
+    "tab": "Shadow Magic",
+    "icon": "spell_shadow_devouringplague",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2944,
+      "level": 20,
+      "mana": 215,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 16,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 19276,
+      "level": 28,
+      "mana": 350,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 29,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 19277,
+      "level": 36,
+      "mana": 495,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 43,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 19278,
+      "level": 44,
+      "mana": 645,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 61,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 19279,
+      "level": 52,
+      "mana": 810,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 82,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 19280,
+      "level": 60,
+      "mana": 985,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 106,
+        "coef": 0.1,
+        "ticks": 8
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "mind-flay",
+    "name": "Mind Flay",
+    "tab": "Shadow Magic",
+    "icon": "spell_shadow_siphonmana",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 15407,
+      "level": 20,
+      "max_level": 28,
+      "mana": 45,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 21,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 17311,
+      "level": 28,
+      "max_level": 36,
+      "mana": 70,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 34,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 17312,
+      "level": 36,
+      "max_level": 44,
+      "mana": 100,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 51,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 17313,
+      "level": 44,
+      "max_level": 52,
+      "mana": 135,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 75,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 17314,
+      "level": 52,
+      "max_level": 60,
+      "mana": 165,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 98,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 18807,
+      "level": 60,
+      "max_level": 68,
+      "mana": 205,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 130,
+        "coef": 0.167,
+        "ticks": 3
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "shadow-word-death",
+    "name": "Shadow Word: Death",
+    "tab": "Shadow Magic",
+    "icon": "spell_shadow_demonicfortitude",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1309595,
+      "level": 32,
+      "max_level": 37,
+      "mana": 175,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 295,
+        "variance": 0.0605,
+        "per_level": 1.5,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1309633,
+      "level": 40,
+      "max_level": 45,
+      "mana": 205,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 370,
+        "variance": 0.0605,
+        "per_level": 1.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1309635,
+      "level": 48,
+      "max_level": 53,
+      "mana": 250,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 403,
+        "variance": 0.0605,
+        "per_level": 2.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 1309636,
+      "level": 56,
+      "max_level": 61,
+      "mana": 340,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 448,
+        "variance": 0.0605,
+        "per_level": 2.5,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "druid": [
+   {
+    "id": "healing-touch",
+    "name": "Healing Touch",
+    "tab": "Restoration",
+    "icon": "spell_nature_healingtouch",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 5185,
+      "level": 1,
+      "max_level": 5,
+      "mana": 25,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 44,
+        "variance": 0.3182,
+        "per_level": 0.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 5186,
+      "level": 8,
+      "max_level": 13,
+      "mana": 55,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 100,
+        "variance": 0.24,
+        "per_level": 1.3,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 5187,
+      "level": 14,
+      "max_level": 19,
+      "mana": 110,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 201,
+        "variance": 0.2192,
+        "per_level": 1.9,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 5188,
+      "level": 20,
+      "max_level": 25,
+      "mana": 190,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 362,
+        "variance": 0.203,
+        "per_level": 2.7,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 5189,
+      "level": 26,
+      "max_level": 31,
+      "mana": 280,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 546,
+        "variance": 0.1927,
+        "per_level": 3.5,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6778,
+      "level": 32,
+      "max_level": 37,
+      "mana": 350,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 707,
+        "variance": 0.1858,
+        "per_level": 4,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8903,
+      "level": 38,
+      "max_level": 43,
+      "mana": 425,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 898,
+        "variance": 0.179,
+        "per_level": 4.5,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 9758,
+      "level": 44,
+      "max_level": 49,
+      "mana": 520,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1173,
+        "variance": 0.1736,
+        "per_level": 5.2,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 9888,
+      "level": 50,
+      "max_level": 55,
+      "mana": 630,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1516,
+        "variance": 0.1691,
+        "per_level": 5.9,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 9889,
+      "level": 56,
+      "max_level": 61,
+      "mana": 755,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1920,
+        "variance": 0.165,
+        "per_level": 6.6,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 11,
+      "spell_id": 25297,
+      "level": 60,
+      "max_level": 65,
+      "mana": 840,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 2332,
+        "variance": 0.1659,
+        "per_level": 7.3,
+        "coef": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "rejuvenation",
+    "name": "Rejuvenation",
+    "tab": "Restoration",
+    "icon": "spell_nature_rejuvenation",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 774,
+      "level": 4,
+      "max_level": 9,
+      "mana": 25,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 8,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1058,
+      "level": 10,
+      "max_level": 15,
+      "mana": 40,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 12,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1430,
+      "level": 16,
+      "max_level": 21,
+      "mana": 75,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 23,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 2090,
+      "level": 22,
+      "max_level": 27,
+      "mana": 105,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 32,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 2091,
+      "level": 28,
+      "max_level": 33,
+      "mana": 135,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 42,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 3627,
+      "level": 34,
+      "max_level": 39,
+      "mana": 160,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 51,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8910,
+      "level": 40,
+      "max_level": 45,
+      "mana": 195,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 71,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 9839,
+      "level": 46,
+      "max_level": 51,
+      "mana": 235,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 94,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 9840,
+      "level": 52,
+      "max_level": 57,
+      "mana": 280,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 124,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 9841,
+      "level": 58,
+      "max_level": 63,
+      "mana": 335,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 161,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 11,
+      "spell_id": 25299,
+      "level": 60,
+      "max_level": 65,
+      "mana": 360,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 194,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "regrowth",
+    "name": "Regrowth",
+    "tab": "Restoration",
+    "icon": "spell_nature_resistnature",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8936,
+      "level": 12,
+      "max_level": 17,
+      "mana": 70,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 87,
+        "variance": 0.1538,
+        "per_level": 1.8,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 13,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8938,
+      "level": 18,
+      "max_level": 23,
+      "mana": 125,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 164,
+        "variance": 0.1364,
+        "per_level": 2.5,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 22,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8939,
+      "level": 24,
+      "max_level": 29,
+      "mana": 170,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 235,
+        "variance": 0.1323,
+        "per_level": 3.1,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 32,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8940,
+      "level": 30,
+      "max_level": 35,
+      "mana": 210,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 311,
+        "variance": 0.1239,
+        "per_level": 3.6,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 42,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8941,
+      "level": 36,
+      "max_level": 41,
+      "mana": 250,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 394,
+        "variance": 0.1206,
+        "per_level": 4.1,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 52,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 9750,
+      "level": 42,
+      "max_level": 47,
+      "mana": 305,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 504,
+        "variance": 0.1179,
+        "per_level": 4.7,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 68,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 9856,
+      "level": 48,
+      "max_level": 53,
+      "mana": 370,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 645,
+        "variance": 0.1139,
+        "per_level": 5.3,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 88,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 9857,
+      "level": 54,
+      "max_level": 59,
+      "mana": 445,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 817,
+        "variance": 0.112,
+        "per_level": 6,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 113,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 9858,
+      "level": 60,
+      "max_level": 65,
+      "mana": 525,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1021,
+        "variance": 0.1093,
+        "per_level": 6.8,
+        "coef": 0.286
+       },
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 142,
+        "coef": 0.071,
+        "ticks": 7
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "tranquility",
+    "name": "Tranquility",
+    "tab": "Restoration",
+    "icon": "spell_nature_tranquility",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 740,
+      "level": 30,
+      "max_level": 36,
+      "mana": 375,
+      "cast": 10000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 87,
+        "per_level": 0.6,
+        "coef": 0.067,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8918,
+      "level": 40,
+      "max_level": 46,
+      "mana": 505,
+      "cast": 10000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 129,
+        "per_level": 0.7,
+        "coef": 0.067,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 9862,
+      "level": 50,
+      "max_level": 56,
+      "mana": 695,
+      "cast": 10000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 196,
+        "per_level": 0.9,
+        "coef": 0.067,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 9863,
+      "level": 60,
+      "max_level": 66,
+      "mana": 925,
+      "cast": 10000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 285,
+        "per_level": 1,
+        "coef": 0.067,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "wild-growth",
+    "name": "Wild Growth",
+    "tab": "Restoration",
+    "icon": "ability_druid_flourish",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 408120,
+      "level": 40,
+      "max_level": 48,
+      "mana": 550,
+      "cast": 3000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 40,
+        "per_level": 1,
+        "coef": 0.066,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1238214,
+      "level": 50,
+      "max_level": 58,
+      "mana": 755,
+      "cast": 3000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 60,
+        "per_level": 1.3,
+        "coef": 0.066,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1238215,
+      "level": 60,
+      "max_level": 68,
+      "mana": 1050,
+      "cast": 3000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 97,
+        "per_level": 1.6,
+        "coef": 0.066,
+        "ticks": 7
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "wrath",
+    "name": "Wrath",
+    "tab": "Balance",
+    "icon": "spell_nature_abolishmagic",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 5176,
+      "level": 1,
+      "max_level": 5,
+      "mana": 10,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 15,
+        "variance": 0.1538,
+        "per_level": 0.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 5177,
+      "level": 6,
+      "max_level": 12,
+      "mana": 20,
+      "cast": 1700,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 21,
+        "variance": 0.1481,
+        "per_level": 0.3,
+        "coef": 0.486
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 5178,
+      "level": 14,
+      "max_level": 20,
+      "mana": 40,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 30,
+        "variance": 0.1667,
+        "per_level": 0.5,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 5179,
+      "level": 22,
+      "max_level": 28,
+      "mana": 50,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 37,
+        "variance": 0.1471,
+        "per_level": 0.6,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 5180,
+      "level": 30,
+      "max_level": 36,
+      "mana": 70,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 45,
+        "variance": 0.1296,
+        "per_level": 0.7,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6780,
+      "level": 38,
+      "max_level": 44,
+      "mana": 80,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 54,
+        "variance": 0.1216,
+        "per_level": 0.9,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8905,
+      "level": 46,
+      "max_level": 52,
+      "mana": 100,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 68,
+        "variance": 0.1106,
+        "per_level": 0.9,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 9912,
+      "level": 54,
+      "max_level": 60,
+      "mana": 120,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 91,
+        "variance": 0.112,
+        "per_level": 1,
+        "coef": 0.571
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "moonfire",
+    "name": "Moonfire",
+    "tab": "Balance",
+    "icon": "spell_nature_starfall",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8921,
+      "level": 4,
+      "max_level": 9,
+      "mana": 25,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 4,
+        "coef": 0.13,
+        "ticks": 3
+       },
+       {
+        "effect": "damage",
+        "base": 8,
+        "variance": 0.25,
+        "per_level": 0.5,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8924,
+      "level": 10,
+      "max_level": 15,
+      "mana": 50,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 13,
+        "variance": 0.2667,
+        "per_level": 0.8,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8925,
+      "level": 16,
+      "max_level": 21,
+      "mana": 75,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 9,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 22,
+        "variance": 0.2143,
+        "per_level": 1,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8926,
+      "level": 22,
+      "max_level": 27,
+      "mana": 105,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 13,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 32,
+        "variance": 0.1818,
+        "per_level": 1.5,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8927,
+      "level": 28,
+      "max_level": 33,
+      "mana": 150,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 19,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 47,
+        "variance": 0.1791,
+        "per_level": 1.5,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 8928,
+      "level": 34,
+      "max_level": 39,
+      "mana": 190,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 23,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 59,
+        "variance": 0.1798,
+        "per_level": 1.6,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8929,
+      "level": 40,
+      "max_level": 45,
+      "mana": 235,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 31,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 73,
+        "variance": 0.1739,
+        "per_level": 1.7,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 9833,
+      "level": 46,
+      "max_level": 51,
+      "mana": 280,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 39,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 91,
+        "variance": 0.169,
+        "per_level": 2.7,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 9834,
+      "level": 52,
+      "max_level": 57,
+      "mana": 325,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 49,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 111,
+        "variance": 0.1637,
+        "per_level": 2.1,
+        "coef": 0.15
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 9835,
+      "level": 58,
+      "max_level": 63,
+      "mana": 375,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 60,
+        "coef": 0.13,
+        "ticks": 4
+       },
+       {
+        "effect": "damage",
+        "base": 135,
+        "variance": 0.1561,
+        "per_level": 2.3,
+        "coef": 0.15
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "entangling-roots",
+    "name": "Entangling Roots",
+    "tab": "Balance",
+    "icon": "spell_nature_stranglevines",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 339,
+      "level": 8,
+      "mana": 50,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 5,
+        "coef": 0.06,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1062,
+      "level": 18,
+      "mana": 65,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 9,
+        "coef": 0.06,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 5195,
+      "level": 28,
+      "mana": 80,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 12,
+        "coef": 0.06,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 5196,
+      "level": 38,
+      "mana": 95,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 16,
+        "coef": 0.06,
+        "ticks": 7
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 9852,
+      "level": 48,
+      "mana": 110,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 21,
+        "coef": 0.06,
+        "ticks": 8
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 9853,
+      "level": 58,
+      "mana": 125,
+      "cast": 1500,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 26,
+        "coef": 0.06,
+        "ticks": 9
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "starfire",
+    "name": "Starfire",
+    "tab": "Balance",
+    "icon": "spell_arcane_starfire",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2912,
+      "level": 20,
+      "max_level": 25,
+      "mana": 95,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 113,
+        "variance": 0.202,
+        "per_level": 1.8,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8949,
+      "level": 26,
+      "max_level": 32,
+      "mana": 135,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 154,
+        "variance": 0.1974,
+        "per_level": 2.1,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8950,
+      "level": 34,
+      "max_level": 40,
+      "mana": 180,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 201,
+        "variance": 0.181,
+        "per_level": 2.2,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8951,
+      "level": 42,
+      "max_level": 48,
+      "mana": 230,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 277,
+        "variance": 0.1759,
+        "per_level": 2.5,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 9875,
+      "level": 50,
+      "max_level": 56,
+      "mana": 275,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 372,
+        "variance": 0.1671,
+        "per_level": 3,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 9876,
+      "level": 58,
+      "max_level": 64,
+      "mana": 315,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 471,
+        "variance": 0.1649,
+        "per_level": 3.2,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 25298,
+      "level": 60,
+      "max_level": 66,
+      "mana": 340,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 533,
+        "variance": 0.163,
+        "per_level": 3.4,
+        "coef": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "insect-swarm",
+    "name": "Insect Swarm",
+    "tab": "Balance",
+    "icon": "spell_nature_insectswarm",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 5570,
+      "level": 20,
+      "mana": 45,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 8,
+        "coef": 0.158,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 24974,
+      "level": 30,
+      "mana": 85,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 15,
+        "coef": 0.158,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 24975,
+      "level": 40,
+      "mana": 100,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 20,
+        "coef": 0.158,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 24976,
+      "level": 50,
+      "mana": 140,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 25,
+        "coef": 0.158,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 24977,
+      "level": 60,
+      "mana": 160,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 31,
+        "coef": 0.158,
+        "ticks": 6
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "paladin": [
+   {
+    "id": "holy-light",
+    "name": "Holy Light",
+    "tab": "Holy",
+    "icon": "spell_holy_holybolt",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 635,
+      "level": 1,
+      "max_level": 5,
+      "mana": 35,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 43,
+        "variance": 0.186,
+        "per_level": 0.8,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 639,
+      "level": 6,
+      "max_level": 11,
+      "mana": 60,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 83,
+        "variance": 0.1687,
+        "per_level": 1.1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 647,
+      "level": 14,
+      "max_level": 19,
+      "mana": 110,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 155,
+        "variance": 0.1618,
+        "per_level": 1.7,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 1026,
+      "level": 22,
+      "max_level": 27,
+      "mana": 190,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 287,
+        "variance": 0.1381,
+        "per_level": 2.4,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 1042,
+      "level": 30,
+      "max_level": 35,
+      "mana": 275,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 452,
+        "variance": 0.1188,
+        "per_level": 3.1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 3472,
+      "level": 38,
+      "max_level": 43,
+      "mana": 365,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 646,
+        "variance": 0.111,
+        "per_level": 3.8,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10328,
+      "level": 46,
+      "max_level": 51,
+      "mana": 465,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 899,
+        "variance": 0.1081,
+        "per_level": 4.6,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10329,
+      "level": 54,
+      "max_level": 59,
+      "mana": 580,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1217,
+        "variance": 0.1078,
+        "per_level": 5.2,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 25292,
+      "level": 60,
+      "max_level": 65,
+      "mana": 660,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1580,
+        "variance": 0.1071,
+        "per_level": 5.8,
+        "coef": 0.714
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "flash-of-light",
+    "name": "Flash of Light",
+    "tab": "Holy",
+    "icon": "spell_holy_flashheal",
+    "kind": "heal",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 19750,
+      "level": 20,
+      "max_level": 25,
+      "mana": 35,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 46,
+        "variance": 0.1493,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 19939,
+      "level": 26,
+      "max_level": 31,
+      "mana": 50,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 66,
+        "variance": 0.1359,
+        "per_level": 1.3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 19940,
+      "level": 34,
+      "max_level": 39,
+      "mana": 70,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 101,
+        "variance": 0.1169,
+        "per_level": 1.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 19941,
+      "level": 42,
+      "max_level": 47,
+      "mana": 90,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 151,
+        "variance": 0.1148,
+        "per_level": 1.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 19942,
+      "level": 50,
+      "max_level": 55,
+      "mana": 115,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 223,
+        "variance": 0.1131,
+        "per_level": 2.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 19943,
+      "level": 58,
+      "max_level": 63,
+      "mana": 140,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 303,
+        "variance": 0.1102,
+        "per_level": 2.6,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "exorcism",
+    "name": "Exorcism",
+    "tab": "Holy",
+    "icon": "spell_holy_excorcism_02",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 879,
+      "level": 20,
+      "max_level": 25,
+      "mana": 85,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 79,
+        "variance": 0.1333,
+        "per_level": 1.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 5614,
+      "level": 28,
+      "max_level": 33,
+      "mana": 135,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 141,
+        "variance": 0.1235,
+        "per_level": 1.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 5615,
+      "level": 36,
+      "max_level": 41,
+      "mana": 180,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 202,
+        "variance": 0.1212,
+        "per_level": 2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10312,
+      "level": 44,
+      "max_level": 49,
+      "mana": 235,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 291,
+        "variance": 0.1176,
+        "per_level": 2.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10313,
+      "level": 52,
+      "max_level": 57,
+      "mana": 285,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 384,
+        "variance": 0.1106,
+        "per_level": 2.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10314,
+      "level": 60,
+      "max_level": 65,
+      "mana": 345,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 502,
+        "variance": 0.1086,
+        "per_level": 3.2,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "hammer-of-wrath",
+    "name": "Hammer of Wrath",
+    "tab": "Holy",
+    "icon": "ability_thunderclap",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 24275,
+      "level": 44,
+      "max_level": 49,
+      "mana": 295,
+      "cast": 1000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 288,
+        "variance": 0.1,
+        "per_level": 2.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 24274,
+      "level": 52,
+      "max_level": 57,
+      "mana": 360,
+      "cast": 1000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 388,
+        "variance": 0.1,
+        "per_level": 2.7,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 24239,
+      "level": 60,
+      "max_level": 65,
+      "mana": 425,
+      "cast": 1000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 498,
+        "variance": 0.0981,
+        "per_level": 3.1,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "holy-wrath",
+    "name": "Holy Wrath",
+    "tab": "Holy",
+    "icon": "spell_holy_excorcism",
+    "kind": "damage",
+    "school": "Holy",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2812,
+      "level": 50,
+      "max_level": 54,
+      "mana": 645,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 395,
+        "variance": 0.1671,
+        "per_level": 1.6,
+        "coef": 0.19
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 10318,
+      "level": 60,
+      "max_level": 64,
+      "mana": 805,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 533,
+        "variance": 0.1614,
+        "per_level": 1.9,
+        "coef": 0.19
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "shaman": [
+   {
+    "id": "healing-wave",
+    "name": "Healing Wave",
+    "tab": "Restoration",
+    "icon": "spell_nature_magicimmunity",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 331,
+      "level": 1,
+      "max_level": 5,
+      "mana": 25,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 39,
+        "variance": 0.2564,
+        "per_level": 0.7,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 332,
+      "level": 6,
+      "max_level": 11,
+      "mana": 45,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 71,
+        "variance": 0.1972,
+        "per_level": 1,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 547,
+      "level": 12,
+      "max_level": 17,
+      "mana": 80,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 131,
+        "variance": 0.1831,
+        "per_level": 1.5,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 913,
+      "level": 18,
+      "max_level": 23,
+      "mana": 155,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 256,
+        "variance": 0.1644,
+        "per_level": 2.3,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 939,
+      "level": 24,
+      "max_level": 29,
+      "mana": 200,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 342,
+        "variance": 0.1569,
+        "per_level": 2.7,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 959,
+      "level": 32,
+      "max_level": 37,
+      "mana": 265,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 484,
+        "variance": 0.1485,
+        "per_level": 3.3,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8005,
+      "level": 40,
+      "max_level": 45,
+      "mana": 340,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 685,
+        "variance": 0.143,
+        "per_level": 3.9,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10395,
+      "level": 48,
+      "max_level": 53,
+      "mana": 440,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 972,
+        "variance": 0.1374,
+        "per_level": 4.7,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10396,
+      "level": 56,
+      "max_level": 61,
+      "mana": 560,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1344,
+        "variance": 0.1325,
+        "per_level": 5.5,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 25357,
+      "level": 60,
+      "max_level": 65,
+      "mana": 620,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 1615,
+        "variance": 0.1326,
+        "per_level": 5.5,
+        "coef": 0.857
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "lesser-healing-wave",
+    "name": "Lesser Healing Wave",
+    "tab": "Restoration",
+    "icon": "spell_nature_healingwavelesser",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8004,
+      "level": 20,
+      "max_level": 25,
+      "mana": 105,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 153,
+        "variance": 0.1379,
+        "per_level": 1.7,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8008,
+      "level": 28,
+      "max_level": 33,
+      "mana": 145,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 224,
+        "variance": 0.1288,
+        "per_level": 2.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8010,
+      "level": 36,
+      "max_level": 41,
+      "mana": 185,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 304,
+        "variance": 0.1226,
+        "per_level": 2.5,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10466,
+      "level": 44,
+      "max_level": 49,
+      "mana": 235,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 426,
+        "variance": 0.1152,
+        "per_level": 3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10467,
+      "level": 52,
+      "max_level": 57,
+      "mana": 305,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 608,
+        "variance": 0.1108,
+        "per_level": 3.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10468,
+      "level": 60,
+      "max_level": 65,
+      "mana": 380,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 820,
+        "variance": 0.1091,
+        "per_level": 4.2,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "chain-heal",
+    "name": "Chain Heal",
+    "tab": "Restoration",
+    "icon": "spell_nature_healingwavegreater",
+    "kind": "heal",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1064,
+      "level": 40,
+      "max_level": 45,
+      "mana": 260,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 251,
+        "variance": 0.1395,
+        "per_level": 2.5,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 10622,
+      "level": 46,
+      "max_level": 51,
+      "mana": 315,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 335,
+        "variance": 0.1379,
+        "per_level": 2.8,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 10623,
+      "level": 54,
+      "max_level": 59,
+      "mana": 405,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "heal",
+        "base": 490,
+        "variance": 0.1322,
+        "per_level": 3.3,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "riptide",
+    "name": "Riptide",
+    "tab": "Restoration",
+    "icon": "spell_nature_riptide",
+    "kind": "heal",
+    "school": "Nature",
+    "unread": true,
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 408521,
+      "level": 40,
+      "max_level": 48,
+      "mana": 150,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 89,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1239242,
+      "level": 50,
+      "max_level": 58,
+      "mana": 180,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 115,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1239243,
+      "level": 60,
+      "max_level": 68,
+      "mana": 230,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "heal",
+        "base": 161,
+        "per_level": 3.7,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "lightning-bolt",
+    "name": "Lightning Bolt",
+    "tab": "Elemental Combat",
+    "icon": "spell_nature_lightning",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 403,
+      "level": 1,
+      "max_level": 6,
+      "mana": 15,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 16,
+        "variance": 0.1429,
+        "per_level": 0.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 529,
+      "level": 8,
+      "max_level": 13,
+      "mana": 30,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 30,
+        "variance": 0.1429,
+        "per_level": 0.1,
+        "coef": 0.571
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 548,
+      "level": 14,
+      "max_level": 19,
+      "mana": 45,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 52,
+        "variance": 0.1633,
+        "per_level": 0.3,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 915,
+      "level": 20,
+      "max_level": 25,
+      "mana": 60,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 73,
+        "variance": 0.1348,
+        "per_level": 0.5,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 943,
+      "level": 26,
+      "max_level": 31,
+      "mana": 85,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 109,
+        "variance": 0.1343,
+        "per_level": 0.7,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 6041,
+      "level": 32,
+      "max_level": 37,
+      "mana": 110,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 148,
+        "variance": 0.1202,
+        "per_level": 1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10391,
+      "level": 38,
+      "max_level": 43,
+      "mana": 135,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 194,
+        "variance": 0.1162,
+        "per_level": 1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10392,
+      "level": 44,
+      "max_level": 49,
+      "mana": 160,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 240,
+        "variance": 0.1137,
+        "per_level": 1.5,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 15207,
+      "level": 50,
+      "max_level": 55,
+      "mana": 190,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 295,
+        "variance": 0.1141,
+        "per_level": 1.6,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 15208,
+      "level": 56,
+      "max_level": 61,
+      "mana": 220,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 353,
+        "variance": 0.1084,
+        "per_level": 2.1,
+        "coef": 0.714
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "earth-shock",
+    "name": "Earth Shock",
+    "tab": "Elemental Combat",
+    "icon": "spell_nature_earthshock",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8042,
+      "level": 4,
+      "max_level": 9,
+      "mana": 30,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 20,
+        "variance": 0.1111,
+        "per_level": 0.5,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8044,
+      "level": 8,
+      "max_level": 13,
+      "mana": 50,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 36,
+        "variance": 0.0606,
+        "per_level": 0.7,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8045,
+      "level": 14,
+      "max_level": 19,
+      "mana": 85,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 67,
+        "variance": 0.0645,
+        "per_level": 0.9,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8046,
+      "level": 24,
+      "max_level": 29,
+      "mana": 145,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 130,
+        "variance": 0.065,
+        "per_level": 1.1,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10412,
+      "level": 36,
+      "max_level": 41,
+      "mana": 240,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 242,
+        "variance": 0.0603,
+        "per_level": 1.3,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10413,
+      "level": 48,
+      "max_level": 53,
+      "mana": 345,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 383,
+        "variance": 0.0595,
+        "per_level": 1.6,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10414,
+      "level": 60,
+      "max_level": 65,
+      "mana": 450,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 531,
+        "variance": 0.0527,
+        "per_level": 3.4,
+        "coef": 0.386
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "flame-shock",
+    "name": "Flame Shock",
+    "tab": "Elemental Combat",
+    "icon": "spell_fire_flameshock",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8050,
+      "level": 10,
+      "max_level": 15,
+      "mana": 55,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 25,
+        "per_level": 0.8,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 7,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8052,
+      "level": 18,
+      "max_level": 23,
+      "mana": 95,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 51,
+        "per_level": 1,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 12,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8053,
+      "level": 28,
+      "max_level": 33,
+      "mana": 160,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 95,
+        "per_level": 1.2,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 24,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10447,
+      "level": 40,
+      "max_level": 45,
+      "mana": 250,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 164,
+        "per_level": 1.4,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 42,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10448,
+      "level": 52,
+      "max_level": 57,
+      "mana": 345,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 245,
+        "per_level": 1.7,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 64,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 29228,
+      "level": 60,
+      "max_level": 67,
+      "mana": 410,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 292,
+        "per_level": 3.8,
+        "coef": 0.214
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 80,
+        "coef": 0.1,
+        "ticks": 4
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "frost-shock",
+    "name": "Frost Shock",
+    "tab": "Elemental Combat",
+    "icon": "spell_frost_frostshock",
+    "kind": "damage",
+    "school": "Frost",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 8056,
+      "level": 20,
+      "max_level": 25,
+      "mana": 115,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 98,
+        "variance": 0.0652,
+        "per_level": 0.9,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8058,
+      "level": 34,
+      "max_level": 39,
+      "mana": 225,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 222,
+        "variance": 0.0657,
+        "per_level": 1.3,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 10472,
+      "level": 46,
+      "max_level": 51,
+      "mana": 325,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 355,
+        "variance": 0.0583,
+        "per_level": 1.5,
+        "coef": 0.386
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10473,
+      "level": 58,
+      "max_level": 63,
+      "mana": 430,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 506,
+        "variance": 0.056,
+        "per_level": 1.8,
+        "coef": 0.386
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "chain-lightning",
+    "name": "Chain Lightning",
+    "tab": "Elemental Combat",
+    "icon": "spell_nature_chainlightning",
+    "kind": "damage",
+    "school": "Nature",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 421,
+      "level": 32,
+      "max_level": 37,
+      "mana": 245,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 215,
+        "variance": 0.1275,
+        "per_level": 1.4,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.7
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 930,
+      "level": 40,
+      "max_level": 45,
+      "mana": 360,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 348,
+        "variance": 0.1156,
+        "per_level": 2.2,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.7
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 2860,
+      "level": 48,
+      "max_level": 53,
+      "mana": 425,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 428,
+        "variance": 0.1147,
+        "per_level": 2.7,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.7
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10605,
+      "level": 56,
+      "max_level": 61,
+      "mana": 495,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 510,
+        "variance": 0.1111,
+        "per_level": 3.3,
+        "coef": 0.714,
+        "chain": 3,
+        "jump": 0.7
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "mage": [
+   {
+    "id": "arcane-missiles",
+    "name": "Arcane Missiles",
+    "tab": "Arcane",
+    "icon": "spell_nature_starfall",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 5143,
+      "level": 8,
+      "max_level": 12,
+      "mana": 85,
+      "cast": 3000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 24,
+        "per_level": 0.2,
+        "coef": 0.286,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 5144,
+      "level": 16,
+      "max_level": 20,
+      "mana": 140,
+      "cast": 4000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 34,
+        "per_level": 0.3,
+        "coef": 0.286,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 5145,
+      "level": 24,
+      "max_level": 28,
+      "mana": 235,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 47,
+        "per_level": 0.4,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8416,
+      "level": 32,
+      "max_level": 36,
+      "mana": 320,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 66,
+        "per_level": 0.6,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8417,
+      "level": 40,
+      "max_level": 44,
+      "mana": 410,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 95,
+        "per_level": 0.7,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10211,
+      "level": 48,
+      "max_level": 52,
+      "mana": 500,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 130,
+        "per_level": 0.8,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10212,
+      "level": 56,
+      "max_level": 60,
+      "mana": 595,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 171,
+        "per_level": 0.9,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 25345,
+      "level": 56,
+      "max_level": 60,
+      "mana": 655,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 209,
+        "per_level": 1,
+        "coef": 0.286,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "arcane-explosion",
+    "name": "Arcane Explosion",
+    "tab": "Arcane",
+    "icon": "spell_nature_wispsplode",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1449,
+      "level": 14,
+      "max_level": 19,
+      "mana": 75,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 32,
+        "variance": 0.1176,
+        "per_level": 0.4,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8437,
+      "level": 22,
+      "max_level": 27,
+      "mana": 120,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 55,
+        "variance": 0.1,
+        "per_level": 0.6,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8438,
+      "level": 30,
+      "max_level": 35,
+      "mana": 185,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 94,
+        "variance": 0.0792,
+        "per_level": 0.9,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8439,
+      "level": 38,
+      "max_level": 43,
+      "mana": 250,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 135,
+        "variance": 0.0828,
+        "per_level": 0.9,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10201,
+      "level": 46,
+      "max_level": 51,
+      "mana": 315,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 183,
+        "variance": 0.0825,
+        "per_level": 1.1,
+        "coef": 0.143
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10202,
+      "level": 54,
+      "max_level": 59,
+      "mana": 390,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 242,
+        "variance": 0.0791,
+        "per_level": 1.3,
+        "coef": 0.143
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "arcane-wrath",
+    "name": "Arcane Wrath",
+    "tab": "Arcane",
+    "icon": "ability_mage_netherwindpresence",
+    "kind": "damage",
+    "school": "Arcane",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1326079,
+      "level": 25,
+      "max_level": 35,
+      "mana": 140,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 120,
+        "variance": 0.201,
+        "per_level": 1.4,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1326080,
+      "level": 36,
+      "max_level": 47,
+      "mana": 220,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 187,
+        "variance": 0.201,
+        "per_level": 2.3,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1326081,
+      "level": 48,
+      "max_level": 59,
+      "mana": 305,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 300,
+        "variance": 0.201,
+        "per_level": 2.4,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 1326082,
+      "level": 60,
+      "max_level": 71,
+      "mana": 395,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 451,
+        "variance": 0.201,
+        "per_level": 3,
+        "coef": 1
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "fireball",
+    "name": "Fireball",
+    "tab": "Fire",
+    "icon": "spell_fire_flamebolt",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 133,
+      "level": 1,
+      "max_level": 5,
+      "mana": 30,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 18,
+        "variance": 0.4444,
+        "per_level": 0.2,
+        "coef": 0.429
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 1,
+        "ticks": 2
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 143,
+      "level": 6,
+      "max_level": 10,
+      "mana": 45,
+      "cast": 2000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 32,
+        "variance": 0.3684,
+        "per_level": 0.3,
+        "coef": 0.571
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 1,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 145,
+      "level": 12,
+      "max_level": 16,
+      "mana": 65,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 51,
+        "variance": 0.3175,
+        "per_level": 0.6,
+        "coef": 0.714
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 2,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 3140,
+      "level": 18,
+      "max_level": 22,
+      "mana": 95,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 77,
+        "variance": 0.32,
+        "per_level": 0.9,
+        "coef": 0.857
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 3,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8400,
+      "level": 24,
+      "max_level": 28,
+      "mana": 140,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 120,
+        "variance": 0.2945,
+        "per_level": 1.4,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 4,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 8401,
+      "level": 30,
+      "max_level": 34,
+      "mana": 185,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 153,
+        "variance": 0.2845,
+        "per_level": 1.8,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8402,
+      "level": 36,
+      "max_level": 40,
+      "mana": 220,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 187,
+        "variance": 0.2712,
+        "per_level": 2.3,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10148,
+      "level": 42,
+      "max_level": 46,
+      "mana": 260,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 235,
+        "variance": 0.2623,
+        "per_level": 2.2,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 8,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10149,
+      "level": 48,
+      "max_level": 52,
+      "mana": 305,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 300,
+        "variance": 0.2539,
+        "per_level": 2.4,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 10150,
+      "level": 54,
+      "max_level": 58,
+      "mana": 350,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 374,
+        "variance": 0.2472,
+        "per_level": 2.7,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 12,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 11,
+      "spell_id": 10151,
+      "level": 60,
+      "max_level": 64,
+      "mana": 395,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 451,
+        "variance": 0.2414,
+        "per_level": 3,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 14,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 12,
+      "spell_id": 25306,
+      "level": 60,
+      "max_level": 64,
+      "mana": 410,
+      "cast": 3500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 483,
+        "variance": 0.2419,
+        "per_level": 3,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 15,
+        "ticks": 4
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "fire-blast",
+    "name": "Fire Blast",
+    "tab": "Fire",
+    "icon": "spell_fire_fireball",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2136,
+      "level": 6,
+      "max_level": 11,
+      "mana": 40,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 28,
+        "variance": 0.2857,
+        "per_level": 0.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 2137,
+      "level": 14,
+      "max_level": 19,
+      "mana": 75,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 58,
+        "variance": 0.2188,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 2138,
+      "level": 22,
+      "max_level": 27,
+      "mana": 115,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 100,
+        "variance": 0.2087,
+        "per_level": 1.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8412,
+      "level": 30,
+      "max_level": 35,
+      "mana": 165,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 163,
+        "variance": 0.1838,
+        "per_level": 1.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8413,
+      "level": 38,
+      "max_level": 43,
+      "mana": 220,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 236,
+        "variance": 0.1805,
+        "per_level": 2.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10197,
+      "level": 46,
+      "max_level": 51,
+      "mana": 280,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 331,
+        "variance": 0.1708,
+        "per_level": 2.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10199,
+      "level": 54,
+      "max_level": 59,
+      "mana": 340,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 438,
+        "variance": 0.166,
+        "per_level": 3,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "flamestrike",
+    "name": "Flamestrike",
+    "tab": "Fire",
+    "icon": "spell_fire_selfdestruct",
+    "kind": "damage",
+    "school": "Fire",
+    "unread": true,
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2120,
+      "level": 16,
+      "max_level": 21,
+      "mana": 195,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 60,
+        "variance": 0.2667,
+        "per_level": 0.6,
+        "coef": 0.157
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 2121,
+      "level": 24,
+      "max_level": 29,
+      "mana": 330,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 109,
+        "variance": 0.2385,
+        "per_level": 0.8,
+        "coef": 0.157
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8422,
+      "level": 32,
+      "max_level": 37,
+      "mana": 490,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 173,
+        "variance": 0.2197,
+        "per_level": 1,
+        "coef": 0.157
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8423,
+      "level": 40,
+      "max_level": 45,
+      "mana": 650,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 246,
+        "variance": 0.2114,
+        "per_level": 1.3,
+        "coef": 0.157
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10215,
+      "level": 48,
+      "max_level": 53,
+      "mana": 815,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 325,
+        "variance": 0.2092,
+        "per_level": 1.5,
+        "coef": 0.157
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10216,
+      "level": 56,
+      "max_level": 61,
+      "mana": 990,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 417,
+        "variance": 0.2014,
+        "per_level": 1.7,
+        "coef": 0.157
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "pyroblast",
+    "name": "Pyroblast",
+    "tab": "Fire",
+    "icon": "spell_fire_fireball02",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 11366,
+      "level": 20,
+      "max_level": 24,
+      "mana": 125,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 110,
+        "variance": 0.2805,
+        "per_level": 1.5,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 11,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 12505,
+      "level": 24,
+      "max_level": 30,
+      "mana": 150,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 134,
+        "variance": 0.2692,
+        "per_level": 1.7,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 14,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 12522,
+      "level": 30,
+      "max_level": 36,
+      "mana": 195,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 191,
+        "variance": 0.2474,
+        "per_level": 2.1,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 19,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 12523,
+      "level": 36,
+      "max_level": 42,
+      "mana": 240,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 245,
+        "variance": 0.2406,
+        "per_level": 2.4,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 25,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 12524,
+      "level": 42,
+      "max_level": 48,
+      "mana": 285,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 311,
+        "variance": 0.2343,
+        "per_level": 2.7,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 31,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 12525,
+      "level": 48,
+      "max_level": 54,
+      "mana": 335,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 394,
+        "variance": 0.2257,
+        "per_level": 3,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 38,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 12526,
+      "level": 54,
+      "max_level": 60,
+      "mana": 385,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 481,
+        "variance": 0.2222,
+        "per_level": 3.4,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 46,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 18809,
+      "level": 60,
+      "max_level": 66,
+      "mana": 440,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 583,
+        "variance": 0.2167,
+        "per_level": 4.6,
+        "coef": 1
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 53,
+        "coef": 0.15,
+        "ticks": 4
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "scorch",
+    "name": "Scorch",
+    "tab": "Fire",
+    "icon": "spell_fire_soulburn",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 2948,
+      "level": 22,
+      "max_level": 26,
+      "mana": 50,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 39,
+        "variance": 0.2034,
+        "per_level": 0.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8444,
+      "level": 28,
+      "max_level": 32,
+      "mana": 65,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 55,
+        "variance": 0.1882,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8445,
+      "level": 34,
+      "max_level": 38,
+      "mana": 80,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 69,
+        "variance": 0.1818,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 8446,
+      "level": 40,
+      "max_level": 44,
+      "mana": 100,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 93,
+        "variance": 0.1781,
+        "per_level": 1.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10205,
+      "level": 46,
+      "max_level": 50,
+      "mana": 115,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 116,
+        "variance": 0.1695,
+        "per_level": 1.4,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 10206,
+      "level": 52,
+      "max_level": 56,
+      "mana": 135,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 150,
+        "variance": 0.1781,
+        "per_level": 1.5,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 10207,
+      "level": 58,
+      "max_level": 62,
+      "mana": 150,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 178,
+        "variance": 0.1654,
+        "per_level": 1.7,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "blast-wave",
+    "name": "Blast Wave",
+    "tab": "Fire",
+    "icon": "spell_holy_excorcism_02",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 11113,
+      "level": 30,
+      "max_level": 36,
+      "mana": 215,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 163,
+        "variance": 0.1882,
+        "per_level": 1,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 13018,
+      "level": 36,
+      "max_level": 42,
+      "mana": 270,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 212,
+        "variance": 0.181,
+        "per_level": 1.2,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 13019,
+      "level": 44,
+      "max_level": 50,
+      "mana": 355,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 293,
+        "variance": 0.1716,
+        "per_level": 1.4,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 13020,
+      "level": 52,
+      "max_level": 58,
+      "mana": 450,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 389,
+        "variance": 0.1704,
+        "per_level": 1.6,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 13021,
+      "level": 60,
+      "max_level": 66,
+      "mana": 545,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 493,
+        "variance": 0.163,
+        "per_level": 1.9,
+        "coef": 0.129
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "frostfire-bolt",
+    "name": "Frostfire Bolt",
+    "tab": "Fire",
+    "icon": "ability_mage_frostfirebolt",
+    "kind": "damage",
+    "school": null,
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 401502,
+      "level": 40,
+      "max_level": 48,
+      "mana": 205,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 100,
+        "variance": 0.1534,
+        "per_level": 1.3,
+        "coef": 0.814
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 9,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1237312,
+      "level": 50,
+      "max_level": 58,
+      "mana": 285,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 182,
+        "variance": 0.1534,
+        "per_level": 1.7,
+        "coef": 0.814
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 13,
+        "ticks": 3
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1237313,
+      "level": 60,
+      "max_level": 68,
+      "mana": 370,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 292,
+        "variance": 0.1534,
+        "per_level": 2.1,
+        "coef": 0.814
+       },
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 19,
+        "ticks": 3
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "frostbolt",
+    "name": "Frostbolt",
+    "tab": "Frost",
+    "icon": "spell_frost_frostbolt02",
+    "kind": "damage",
+    "school": "Frost",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 116,
+      "level": 4,
+      "max_level": 8,
+      "mana": 25,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 19,
+        "variance": 0.1053,
+        "per_level": 0.2,
+        "coef": 0.407
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 205,
+      "level": 8,
+      "max_level": 12,
+      "mana": 35,
+      "cast": 1800,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 29,
+        "variance": 0.1212,
+        "per_level": 0.3,
+        "coef": 0.489
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 837,
+      "level": 14,
+      "max_level": 18,
+      "mana": 50,
+      "cast": 2200,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 46,
+        "variance": 0.1111,
+        "per_level": 0.5,
+        "coef": 0.597
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 7322,
+      "level": 20,
+      "max_level": 24,
+      "mana": 65,
+      "cast": 2600,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 70,
+        "variance": 0.1026,
+        "per_level": 0.8,
+        "coef": 0.706
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 8406,
+      "level": 26,
+      "max_level": 30,
+      "mana": 100,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 104,
+        "variance": 0.0909,
+        "per_level": 1.3,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 8407,
+      "level": 32,
+      "max_level": 36,
+      "mana": 130,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 134,
+        "variance": 0.0879,
+        "per_level": 1.7,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 8408,
+      "level": 38,
+      "max_level": 42,
+      "mana": 160,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 181,
+        "variance": 0.0844,
+        "per_level": 2,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 10179,
+      "level": 44,
+      "max_level": 48,
+      "mana": 195,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 244,
+        "variance": 0.0789,
+        "per_level": 2.3,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 10180,
+      "level": 50,
+      "max_level": 54,
+      "mana": 225,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 308,
+        "variance": 0.0815,
+        "per_level": 2.6,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 10181,
+      "level": 56,
+      "max_level": 60,
+      "mana": 260,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 386,
+        "variance": 0.0762,
+        "per_level": 2.9,
+        "coef": 0.814
+       }
+      ]
+     },
+     {
+      "rank": 11,
+      "spell_id": 25304,
+      "level": 60,
+      "max_level": 64,
+      "mana": 290,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 475,
+        "variance": 0.0748,
+        "per_level": 3.2,
+        "coef": 0.814
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "frost-nova",
+    "name": "Frost Nova",
+    "tab": "Frost",
+    "icon": "spell_frost_frostnova",
+    "kind": "damage",
+    "school": "Frost",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 122,
+      "level": 10,
+      "max_level": 15,
+      "mana": 55,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 20,
+        "variance": 0.1,
+        "per_level": 0.5,
+        "coef": 0.029
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 865,
+      "level": 26,
+      "max_level": 31,
+      "mana": 85,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 34,
+        "variance": 0.1143,
+        "per_level": 0.5,
+        "coef": 0.029
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 6131,
+      "level": 40,
+      "max_level": 45,
+      "mana": 115,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 53,
+        "variance": 0.1091,
+        "per_level": 0.5,
+        "coef": 0.029
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10230,
+      "level": 54,
+      "max_level": 59,
+      "mana": 145,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 73,
+        "variance": 0.1067,
+        "per_level": 0.5,
+        "coef": 0.029
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "cone-of-cold",
+    "name": "Cone of Cold",
+    "tab": "Frost",
+    "icon": "spell_frost_glacier",
+    "kind": "damage",
+    "school": "Frost",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 120,
+      "level": 26,
+      "max_level": 31,
+      "mana": 210,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 97,
+        "variance": 0.0971,
+        "per_level": 0.8,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8492,
+      "level": 34,
+      "max_level": 39,
+      "mana": 290,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 144,
+        "variance": 0.0915,
+        "per_level": 1,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 10159,
+      "level": 42,
+      "max_level": 47,
+      "mana": 380,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 204,
+        "variance": 0.0939,
+        "per_level": 1.2,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 10160,
+      "level": 50,
+      "max_level": 55,
+      "mana": 465,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 267,
+        "variance": 0.0939,
+        "per_level": 1.3,
+        "coef": 0.129
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 10161,
+      "level": 58,
+      "max_level": 63,
+      "mana": 555,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 340,
+        "variance": 0.0857,
+        "per_level": 1.5,
+        "coef": 0.129
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "warlock": [
+   {
+    "id": "corruption",
+    "name": "Corruption",
+    "tab": "Affliction",
+    "icon": "spell_shadow_abominationexplosion",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 172,
+      "level": 4,
+      "max_level": 9,
+      "mana": 35,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "coef": 0.2,
+        "ticks": 4
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 6222,
+      "level": 14,
+      "max_level": 19,
+      "mana": 55,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 13,
+        "coef": 0.2,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 6223,
+      "level": 24,
+      "max_level": 29,
+      "mana": 100,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 22,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 7648,
+      "level": 34,
+      "max_level": 39,
+      "mana": 160,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 28,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 11671,
+      "level": 44,
+      "max_level": 49,
+      "mana": 225,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 40,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 11672,
+      "level": 54,
+      "max_level": 59,
+      "mana": 290,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 57,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 25311,
+      "level": 60,
+      "max_level": 65,
+      "mana": 340,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 73,
+        "coef": 0.2,
+        "ticks": 6
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bane-of-agony",
+    "name": "Bane of Agony",
+    "tab": "Affliction",
+    "icon": "spell_shadow_curseofsargeras",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 980,
+      "level": 8,
+      "mana": 25,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1014,
+      "level": 18,
+      "mana": 50,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 6217,
+      "level": 28,
+      "mana": 90,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 14,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 11711,
+      "level": 38,
+      "mana": 130,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 21,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 11712,
+      "level": 48,
+      "mana": 170,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 33,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 11713,
+      "level": 58,
+      "mana": 215,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 46,
+        "coef": 0.133,
+        "ticks": 12
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "drain-soul",
+    "name": "Drain Soul",
+    "tab": "Affliction",
+    "icon": "spell_shadow_haunting",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1120,
+      "level": 10,
+      "mana": 55,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 17,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 8288,
+      "level": 24,
+      "mana": 125,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 34,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 8289,
+      "level": 38,
+      "mana": 210,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 54,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 11675,
+      "level": 52,
+      "mana": 290,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 84,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "drain-life",
+    "name": "Drain Life",
+    "tab": "Affliction",
+    "icon": "spell_shadow_lifedrain02",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 689,
+      "level": 14,
+      "max_level": 19,
+      "mana": 55,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 10,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 699,
+      "level": 22,
+      "max_level": 27,
+      "mana": 85,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 14,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 709,
+      "level": 30,
+      "max_level": 35,
+      "mana": 135,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 22,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 7651,
+      "level": 38,
+      "max_level": 43,
+      "mana": 185,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 28,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 11699,
+      "level": 46,
+      "max_level": 51,
+      "mana": 240,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 39,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 11700,
+      "level": 54,
+      "max_level": 59,
+      "mana": 300,
+      "cast": 5000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 51,
+        "coef": 0.1,
+        "ticks": 5
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "siphon-life",
+    "name": "Siphon Life",
+    "tab": "Affliction",
+    "icon": "spell_shadow_requiem",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 18265,
+      "level": 30,
+      "max_level": 38,
+      "mana": 150,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 11,
+        "coef": 0.05,
+        "ticks": 10
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 18879,
+      "level": 38,
+      "max_level": 48,
+      "mana": 205,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 19,
+        "coef": 0.05,
+        "ticks": 10
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 18880,
+      "level": 48,
+      "max_level": 58,
+      "mana": 285,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 29,
+        "coef": 0.05,
+        "ticks": 10
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 18881,
+      "level": 58,
+      "max_level": 68,
+      "mana": 365,
+      "cast": 0,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 41,
+        "coef": 0.05,
+        "ticks": 10
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "death-coil",
+    "name": "Death Coil",
+    "tab": "Affliction",
+    "icon": "spell_shadow_deathcoil",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 6789,
+      "level": 42,
+      "max_level": 48,
+      "mana": 435,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 272,
+        "per_level": 2.2,
+        "coef": 0.214
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 17925,
+      "level": 50,
+      "max_level": 56,
+      "mana": 525,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 359,
+        "per_level": 2.6,
+        "coef": 0.214
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 17926,
+      "level": 58,
+      "max_level": 64,
+      "mana": 600,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 454,
+        "per_level": 3,
+        "coef": 0.214
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "immolate",
+    "name": "Immolate",
+    "tab": "Destruction",
+    "icon": "spell_fire_immolation",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 348,
+      "level": 1,
+      "max_level": 5,
+      "mana": 25,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 3,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 8,
+        "per_level": 0.7,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 707,
+      "level": 10,
+      "max_level": 15,
+      "mana": 45,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 6,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 17,
+        "per_level": 0.8,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1094,
+      "level": 20,
+      "max_level": 25,
+      "mana": 90,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 12,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 32,
+        "per_level": 1.2,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 2941,
+      "level": 30,
+      "max_level": 35,
+      "mana": 155,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 19,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 56,
+        "per_level": 1.5,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 11665,
+      "level": 40,
+      "max_level": 45,
+      "mana": 220,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 25,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 72,
+        "per_level": 1.6,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 11667,
+      "level": 50,
+      "max_level": 55,
+      "mana": 295,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 38,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 106,
+        "per_level": 1.9,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 11668,
+      "level": 60,
+      "max_level": 65,
+      "mana": 370,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 52,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 146,
+        "per_level": 2.3,
+        "coef": 0.2
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 25309,
+      "level": 60,
+      "max_level": 65,
+      "mana": 380,
+      "cast": 2000,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 55,
+        "coef": 0.13,
+        "ticks": 5
+       },
+       {
+        "effect": "damage",
+        "base": 158,
+        "per_level": 2.3,
+        "coef": 0.2
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "shadow-bolt",
+    "name": "Shadow Bolt",
+    "tab": "Destruction",
+    "icon": "spell_shadow_shadowbolt",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 686,
+      "level": 1,
+      "max_level": 5,
+      "mana": 25,
+      "cast": 1700,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 13,
+        "variance": 0.2857,
+        "per_level": 0.2,
+        "coef": 0.486
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 695,
+      "level": 6,
+      "max_level": 11,
+      "mana": 40,
+      "cast": 2200,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 23,
+        "variance": 0.2308,
+        "per_level": 0.3,
+        "coef": 0.629
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 705,
+      "level": 12,
+      "max_level": 17,
+      "mana": 70,
+      "cast": 2800,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 40,
+        "variance": 0.1538,
+        "per_level": 0.6,
+        "coef": 0.8
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 1088,
+      "level": 20,
+      "max_level": 25,
+      "mana": 110,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 58,
+        "variance": 0.1304,
+        "per_level": 0.8,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 1106,
+      "level": 28,
+      "max_level": 33,
+      "mana": 160,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 78,
+        "variance": 0.1316,
+        "per_level": 1.2,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 7641,
+      "level": 36,
+      "max_level": 41,
+      "mana": 210,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 101,
+        "variance": 0.1198,
+        "per_level": 1.2,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 7,
+      "spell_id": 11659,
+      "level": 44,
+      "max_level": 49,
+      "mana": 265,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 141,
+        "variance": 0.1141,
+        "per_level": 1.4,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 8,
+      "spell_id": 11660,
+      "level": 52,
+      "max_level": 57,
+      "mana": 315,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 191,
+        "variance": 0.1102,
+        "per_level": 1.6,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 9,
+      "spell_id": 11661,
+      "level": 60,
+      "max_level": 65,
+      "mana": 370,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 251,
+        "variance": 0.1081,
+        "per_level": 1.8,
+        "coef": 0.857
+       }
+      ]
+     },
+     {
+      "rank": 10,
+      "spell_id": 25307,
+      "level": 60,
+      "max_level": 65,
+      "mana": 380,
+      "cast": 3000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 268,
+        "variance": 0.1098,
+        "per_level": 1.9,
+        "coef": 0.857
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "searing-pain",
+    "name": "Searing Pain",
+    "tab": "Destruction",
+    "icon": "spell_fire_soulburn",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 5676,
+      "level": 18,
+      "max_level": 24,
+      "mana": 45,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 23,
+        "variance": 0.2105,
+        "per_level": 0.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 17919,
+      "level": 26,
+      "max_level": 32,
+      "mana": 68,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 33,
+        "variance": 0.1846,
+        "per_level": 0.7,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 17920,
+      "level": 34,
+      "max_level": 40,
+      "mana": 91,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 44,
+        "variance": 0.1895,
+        "per_level": 0.8,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 17921,
+      "level": 42,
+      "max_level": 48,
+      "mana": 118,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 62,
+        "variance": 0.1791,
+        "per_level": 0.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 17922,
+      "level": 50,
+      "max_level": 56,
+      "mana": 141,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 85,
+        "variance": 0.1734,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 17923,
+      "level": 58,
+      "max_level": 64,
+      "mana": 168,
+      "cast": 1500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 114,
+        "variance": 0.1622,
+        "per_level": 1.2,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "shadowburn",
+    "name": "Shadowburn",
+    "tab": "Destruction",
+    "icon": "spell_shadow_scourgebuild",
+    "kind": "damage",
+    "school": "Shadow",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 17877,
+      "level": 20,
+      "max_level": 24,
+      "mana": 105,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 66,
+        "variance": 0.129,
+        "per_level": 0.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 18867,
+      "level": 24,
+      "max_level": 30,
+      "mana": 130,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 80,
+        "variance": 0.1301,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 18868,
+      "level": 32,
+      "max_level": 38,
+      "mana": 190,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 118,
+        "variance": 0.1212,
+        "per_level": 1.3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 18869,
+      "level": 40,
+      "max_level": 46,
+      "mana": 245,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 148,
+        "variance": 0.1155,
+        "per_level": 1.3,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 18870,
+      "level": 48,
+      "max_level": 54,
+      "mana": 305,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 203,
+        "variance": 0.1132,
+        "per_level": 1.6,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 18871,
+      "level": 56,
+      "max_level": 62,
+      "mana": 365,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 266,
+        "variance": 0.1092,
+        "per_level": 1.8,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "conflagrate",
+    "name": "Conflagrate",
+    "tab": "Destruction",
+    "icon": "spell_fire_fireball",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1293817,
+      "level": 25,
+      "max_level": 30,
+      "mana": 100,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 95,
+        "variance": 0.2418,
+        "per_level": 0.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1293818,
+      "level": 32,
+      "max_level": 38,
+      "mana": 130,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 122,
+        "variance": 0.2418,
+        "per_level": 0.9,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 17962,
+      "level": 40,
+      "max_level": 46,
+      "mana": 165,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 146,
+        "variance": 0.2418,
+        "per_level": 1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 4,
+      "spell_id": 18930,
+      "level": 48,
+      "max_level": 54,
+      "mana": 200,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 194,
+        "variance": 0.2247,
+        "per_level": 1.1,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 5,
+      "spell_id": 18931,
+      "level": 54,
+      "max_level": 60,
+      "mana": 230,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 239,
+        "variance": 0.2227,
+        "per_level": 1.2,
+        "coef": 0.429
+       }
+      ]
+     },
+     {
+      "rank": 6,
+      "spell_id": 18932,
+      "level": 60,
+      "max_level": 66,
+      "mana": 255,
+      "cast": 0,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 282,
+        "variance": 0.2191,
+        "per_level": 1.3,
+        "coef": 0.429
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "hellfire",
+    "name": "Hellfire",
+    "tab": "Destruction",
+    "icon": "spell_fire_incinerate",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 1949,
+      "level": 30,
+      "max_level": 40,
+      "mana": 645,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 82,
+        "per_level": 0.4,
+        "coef": 0.022,
+        "ticks": 15
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 11683,
+      "level": 42,
+      "max_level": 52,
+      "mana": 975,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 137,
+        "per_level": 0.5,
+        "coef": 0.022,
+        "ticks": 15
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 11684,
+      "level": 54,
+      "max_level": 64,
+      "mana": 1300,
+      "cast": 15000,
+      "channel": true,
+      "parts": [
+       {
+        "type": "periodic",
+        "effect": "damage",
+        "base": 206,
+        "per_level": 0.7,
+        "coef": 0.022,
+        "ticks": 15
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "incinerate",
+    "name": "Incinerate",
+    "tab": "Destruction",
+    "icon": "spell_fire_burnout",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 412758,
+      "level": 40,
+      "max_level": 49,
+      "mana": 205,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 97,
+        "variance": 0.15,
+        "per_level": 1.1,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 1293812,
+      "level": 50,
+      "max_level": 59,
+      "mana": 265,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 145,
+        "variance": 0.15,
+        "per_level": 1.3,
+        "coef": 0.714
+       }
+      ]
+     },
+     {
+      "rank": 3,
+      "spell_id": 1293813,
+      "level": 60,
+      "max_level": 69,
+      "mana": 325,
+      "cast": 2500,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 217,
+        "variance": 0.15,
+        "per_level": 1.4,
+        "coef": 0.714
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "soul-fire",
+    "name": "Soul Fire",
+    "tab": "Destruction",
+    "icon": "spell_fire_fireball02",
+    "kind": "damage",
+    "school": "Fire",
+    "ranks": [
+     {
+      "rank": 1,
+      "spell_id": 6353,
+      "level": 48,
+      "max_level": 54,
+      "mana": 305,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 377,
+        "variance": 0.2276,
+        "per_level": 1.7,
+        "coef": 1
+       }
+      ]
+     },
+     {
+      "rank": 2,
+      "spell_id": 17924,
+      "level": 56,
+      "max_level": 62,
+      "mana": 335,
+      "cast": 6000,
+      "parts": [
+       {
+        "effect": "damage",
+        "base": 431,
+        "variance": 0.2247,
+        "per_level": 1.9,
+        "coef": 1
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,186 @@
+-- Reads each rank's numbers from the game itself: its amount from the spell's
+-- description, its mana cost and its cast time. The game's numbers include
+-- your spell power, Forever's penalty on old ranks, your talents and haste,
+-- and they follow every patch and hotfix.
+--
+-- The bundled data is still used to find the right numbers in the text (the
+-- ones closest to its own estimate, so it works in any language) and for what
+-- the text does not say: tick counts, chain jumps and how much bonus a rank
+-- keeps. When a description cannot be read, the data's estimate is used.
+local _, ns = ...
+
+---------------------------------------------------------------------------
+-- Reading descriptions
+---------------------------------------------------------------------------
+
+-- All numbers in a text, in order ("1,234" and "1.5" included).
+function ns.ParseNumbers(text)
+  local list = {}
+  if type(text) ~= "string" then return list end
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  text = text:gsub("(%d)[,%.](%d%d%d)%f[%D]", "%1%2")
+  for n in text:gmatch("%d+%.?%d*") do
+    list[#list + 1] = tonumber(n)
+  end
+  return list
+end
+
+-- The description's value for one effect of the model (an EvaluateRank part):
+-- the "X to Y" pair whose middle, or the single number, is closest to it.
+-- Heals over time show their total; channels show one tick ("87 every 2 sec").
+-- Returns nil when nothing is within 30%, e.g. only a duration is left.
+-- used marks numbers already taken by another effect.
+function ns.FindGameValue(numbers, used, part, channel)
+  local best, bestDiff, bestIndex
+  if part.type == "direct" and part.high - part.low >= 1 then
+    for i = 1, #numbers - 1 do
+      local a, b = numbers[i], numbers[i + 1]
+      if not used[i] and not used[i + 1] and b > a then
+        local diff = math.abs((a + b) / 2 - part.amount)
+        if not bestDiff or diff < bestDiff then bestDiff, bestIndex = diff, i end
+      end
+    end
+    if not bestIndex or bestDiff > math.max(3, part.amount * 0.3) then return nil end
+    used[bestIndex], used[bestIndex + 1] = true, true
+    local low, high = numbers[bestIndex], numbers[bestIndex + 1]
+    return { kind = "range", value = (low + high) / 2, low = low, high = high }
+  end
+
+  local ticks = (part.type == "periodic" and channel) and (part.ticks or 1) or 1
+  local target = part.amount / ticks
+  for i, n in ipairs(numbers) do
+    if not used[i] then
+      local diff = math.abs(n - target)
+      if not bestDiff or diff < bestDiff then best, bestDiff, bestIndex = n, diff, i end
+    end
+  end
+  if not best or bestDiff > math.max(3, target * 0.3) then return nil end
+  used[bestIndex] = true
+  local value = best * ticks
+  return { kind = "single", shown = best, ticks = ticks, value = value, low = value, high = value }
+end
+
+-- Finds every effect of a rank in a description. Direct effects go first so a
+-- heal over time cannot take one end of a range. Nil if any effect is missing.
+function ns.ReadDescription(text, rank, model)
+  local numbers = ns.ParseNumbers(text)
+  if #numbers == 0 then return nil end
+  local used, found = {}, {}
+  for pass = 1, 2 do
+    for i, part in ipairs(model.parts) do
+      if (pass == 1) == (part.type == "direct") then
+        found[i] = ns.FindGameValue(numbers, used, part, rank.channel)
+        if not found[i] then return nil end
+      end
+    end
+  end
+  return found
+end
+
+---------------------------------------------------------------------------
+-- Game API
+---------------------------------------------------------------------------
+
+local requested = {}
+
+-- Asks the client for a spell's data; SPELL_DATA_LOAD_RESULT follows.
+local function RequestLoad(id)
+  if requested[id] then return end
+  requested[id] = true
+  if C_Spell and C_Spell.RequestLoadSpellData then
+    pcall(C_Spell.RequestLoadSpellData, id)
+  end
+end
+
+function ns.GameDescription(id)
+  local fn = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
+  if not fn then return nil end
+  local ok, text = pcall(fn, id)
+  if ok and type(text) == "string" and text ~= "" then return text end
+  RequestLoad(id)
+end
+
+-- Mana cost, after talents.
+function ns.GameManaCost(id)
+  local fn = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
+  if not fn then return nil end
+  local ok, costs = pcall(fn, id)
+  if not ok or type(costs) ~= "table" then return nil end
+  for _, cost in ipairs(costs) do
+    if cost.type == 0 or cost.name == "MANA" then return cost.cost end
+  end
+end
+
+-- Cast time in milliseconds, after haste. 0 for instants and channels.
+function ns.GameCastTime(id)
+  if C_Spell and C_Spell.GetSpellInfo then
+    local ok, info = pcall(C_Spell.GetSpellInfo, id)
+    return ok and type(info) == "table" and info.castTime or nil
+  end
+  if GetSpellInfo then
+    local ok, _, _, _, castTime = pcall(GetSpellInfo, id)
+    return ok and castTime or nil
+  end
+end
+
+---------------------------------------------------------------------------
+-- Evaluating a rank with the game's numbers
+---------------------------------------------------------------------------
+
+-- Same result as ns.EvaluateRank, with the game's amount, mana cost and cast
+-- time when it can read them (source = "game"), else the data's (source = "data").
+function ns.EvaluateLive(rank, level, power)
+  local model = ns.EvaluateRank(rank, level, power)
+  local text = ns.GameDescription(rank.id)
+  local found = text and ns.ReadDescription(text, rank, model)
+  if not found then return model end
+
+  local base = ns.EvaluateRank(rank, level, 0)
+  local first, total, fromRank, low, high = 0, 0, 0, 0, 0
+  for i, part in ipairs(rank.parts) do
+    local targets = ns.ChainFactor(part)
+    local value = found[i]
+    first = first + value.value
+    low = low + value.low
+    high = high + value.high
+    total = total + value.value * targets
+    fromRank = fromRank + base.parts[i].amount * targets
+  end
+
+  local mana = ns.GameManaCost(rank.id)
+  if not mana or mana <= 0 then mana = rank.mana end
+  local cast = rank.cast
+  local castMs = ns.GameCastTime(rank.id)
+  if castMs and castMs > 0 and not rank.channel then cast = castMs / 1000 end
+  local busy = rank.channel and rank.cast or math.max(cast, ns.GCD)
+
+  return {
+    rank = rank,
+    source = "game",
+    share = model.share,
+    fromRank = fromRank,
+    fromGear = math.max(0, total - fromRank),
+    total = total,
+    first = first,
+    low = low,
+    high = high,
+    mana = mana,
+    cast = cast,
+    busy = busy,
+    parts = model.parts,
+    perMana = mana > 0 and total / mana or 0,
+    perSecond = busy > 0 and total / busy or total,
+  }
+end
+
+-- The game's numbers describe you as you are now: your class, your level and
+-- your gear. Any what-if (another level, typed spell power) uses the data.
+function ns.UsesGameNumbers(spell, level, powerOverridden)
+  return ns.db ~= nil and ns.db.gameNumbers ~= false and not powerOverridden
+    and spell.class == ns.playerClass and level == UnitLevel("player")
+end
+
+function ns.Evaluator(spell, level, powerOverridden)
+  if ns.UsesGameNumbers(spell, level, powerOverridden) then return ns.EvaluateLive end
+  return ns.EvaluateRank
+end
