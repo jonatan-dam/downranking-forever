@@ -1,0 +1,82 @@
+{
+  "priest": [
+    {"key":"lesser-heal","kind":"heal","tab":"Holy","icon":"spell_holy_lesserheal","ranks":[2050,2052,2053]},
+    {"key":"renew","kind":"heal","tab":"Holy","icon":"spell_holy_renew","ranks":[139,6074,6075,6076,6077,6078,10927,10928,10929,25315]},
+    {"key":"heal","kind":"heal","tab":"Holy","icon":"spell_holy_heal02","ranks":[2054,2055,6063,6064]},
+    {"key":"flash-heal","kind":"heal","tab":"Holy","icon":"spell_holy_flashheal","ranks":[2061,9472,9473,9474,10915,10916,10917]},
+    {"key":"prayer-of-healing","kind":"heal","tab":"Holy","icon":"spell_holy_prayerofhealing02","ranks":[596,996,10960,10961,25316]},
+    {"key":"greater-heal","kind":"heal","tab":"Holy","icon":"spell_holy_greaterheal","ranks":[2060,10963,10964,10965,25314]},
+    {"key":"power-word-shield","kind":"absorb","tab":"Discipline","icon":"spell_holy_powerwordshield","ranks":[17,592,600,3747,6065,6066,10898,10899,10900,10901]},
+    {"key":"starshards","kind":"damage","tab":"Discipline","icon":"spell_arcane_starfire","ranks":[10797,19296,19299,19302,19303,19304,19305]},
+    {"key":"smite","kind":"damage","tab":"Holy","icon":"spell_holy_holysmite","ranks":[585,591,598,984,1004,6060,10933,10934]},
+    {"key":"chastise","kind":"damage","tab":"Holy","icon":"spell_holy_chastise","ranks":[1277331,1277332,1277333,1277334,1277335]},
+    {"key":"holy-fire","kind":"damage","tab":"Holy","icon":"spell_holy_searinglight","ranks":[14914,15262,15263,15264,15265,15266,15267,15261]},
+    {"key":"holy-nova","kind":"damage","tab":"Holy","icon":"spell_holy_holynova","ranks":[15237,15430,15431,27799,27800,27801]},
+    {"key":"shadow-word-pain","kind":"damage","tab":"Shadow Magic","icon":"spell_shadow_shadowwordpain","ranks":[589,594,970,992,2767,10892,10893,10894]},
+    {"key":"mind-blast","kind":"damage","tab":"Shadow Magic","icon":"spell_shadow_unholyfrenzy","ranks":[8092,8102,8103,8104,8105,8106,10945,10946,10947]},
+    {"key":"devouring-plague","kind":"damage","tab":"Shadow Magic","icon":"spell_shadow_devouringplague","ranks":[2944,19276,19277,19278,19279,19280]},
+    {"key":"mind-flay","kind":"damage","tab":"Shadow Magic","icon":"spell_shadow_siphonmana","ranks":[15407,17311,17312,17313,17314,18807]},
+    {"key":"shadow-word-death","kind":"damage","tab":"Shadow Magic","icon":"spell_shadow_demonicfortitude","ranks":[1309595,1309633,1309635,1309636]}
+  ],
+  "druid": [
+    {"key":"healing-touch","kind":"heal","tab":"Restoration","icon":"spell_nature_healingtouch","ranks":[5185,5186,5187,5188,5189,6778,8903,9758,9888,9889,25297]},
+    {"key":"rejuvenation","kind":"heal","tab":"Restoration","icon":"spell_nature_rejuvenation","ranks":[774,1058,1430,2090,2091,3627,8910,9839,9840,9841,25299]},
+    {"key":"regrowth","kind":"heal","tab":"Restoration","icon":"spell_nature_resistnature","ranks":[8936,8938,8939,8940,8941,9750,9856,9857,9858]},
+    {"key":"tranquility","kind":"heal","tab":"Restoration","icon":"spell_nature_tranquility","ranks":[740,8918,9862,9863]},
+    {"key":"wild-growth","kind":"heal","tab":"Restoration","icon":"ability_druid_flourish","ranks":[408120,1238214,1238215]},
+    {"key":"wrath","kind":"damage","tab":"Balance","icon":"spell_nature_abolishmagic","ranks":[5176,5177,5178,5179,5180,6780,8905,9912]},
+    {"key":"moonfire","kind":"damage","tab":"Balance","icon":"spell_nature_starfall","ranks":[8921,8924,8925,8926,8927,8928,8929,9833,9834,9835]},
+    {"key":"entangling-roots","kind":"damage","tab":"Balance","icon":"spell_nature_stranglevines","ranks":[339,1062,5195,5196,9852,9853]},
+    {"key":"starfire","kind":"damage","tab":"Balance","icon":"spell_arcane_starfire","ranks":[2912,8949,8950,8951,9875,9876,25298]},
+    {"key":"insect-swarm","kind":"damage","tab":"Balance","icon":"spell_nature_insectswarm","ranks":[5570,24974,24975,24976,24977]}
+  ],
+  "paladin": [
+    {"key":"holy-light","kind":"heal","tab":"Holy","icon":"spell_holy_holybolt","ranks":[635,639,647,1026,1042,3472,10328,10329,25292]},
+    {"key":"flash-of-light","kind":"heal","tab":"Holy","icon":"spell_holy_flashheal","ranks":[19750,19939,19940,19941,19942,19943]},
+    {"key":"exorcism","kind":"damage","tab":"Holy","icon":"spell_holy_excorcism_02","ranks":[879,5614,5615,10312,10313,10314]},
+    {"key":"hammer-of-wrath","kind":"damage","tab":"Holy","icon":"ability_thunderclap","ranks":[24275,24274,24239]},
+    {"key":"holy-wrath","kind":"damage","tab":"Holy","icon":"spell_holy_excorcism","ranks":[2812,10318]}
+  ],
+  "shaman": [
+    {"key":"healing-wave","kind":"heal","tab":"Restoration","icon":"spell_nature_magicimmunity","ranks":[331,332,547,913,939,959,8005,10395,10396,25357]},
+    {"key":"lesser-healing-wave","kind":"heal","tab":"Restoration","icon":"spell_nature_healingwavelesser","ranks":[8004,8008,8010,10466,10467,10468]},
+    {"key":"chain-heal","kind":"heal","tab":"Restoration","icon":"spell_nature_healingwavegreater","ranks":[1064,10622,10623]},
+    {"key":"riptide","kind":"heal","tab":"Restoration","icon":"spell_nature_riptide","ranks":[408521,1239242,1239243]},
+    {"key":"lightning-bolt","kind":"damage","tab":"Elemental Combat","icon":"spell_nature_lightning","ranks":[403,529,548,915,943,6041,10391,10392,15207,15208]},
+    {"key":"earth-shock","kind":"damage","tab":"Elemental Combat","icon":"spell_nature_earthshock","ranks":[8042,8044,8045,8046,10412,10413,10414]},
+    {"key":"flame-shock","kind":"damage","tab":"Elemental Combat","icon":"spell_fire_flameshock","ranks":[8050,8052,8053,10447,10448,29228]},
+    {"key":"frost-shock","kind":"damage","tab":"Elemental Combat","icon":"spell_frost_frostshock","ranks":[8056,8058,10472,10473]},
+    {"key":"chain-lightning","kind":"damage","tab":"Elemental Combat","icon":"spell_nature_chainlightning","ranks":[421,930,2860,10605]}
+  ],
+  "mage": [
+    {"key":"arcane-missiles","kind":"damage","tab":"Arcane","icon":"spell_nature_starfall","ranks":[5143,5144,5145,8416,8417,10211,10212,25345]},
+    {"key":"arcane-explosion","kind":"damage","tab":"Arcane","icon":"spell_nature_wispsplode","ranks":[1449,8437,8438,8439,10201,10202]},
+    {"key":"arcane-wrath","kind":"damage","tab":"Arcane","icon":"ability_mage_netherwindpresence","ranks":[1326079,1326080,1326081,1326082]},
+    {"key":"fireball","kind":"damage","tab":"Fire","icon":"spell_fire_flamebolt","ranks":[133,143,145,3140,8400,8401,8402,10148,10149,10150,10151,25306]},
+    {"key":"fire-blast","kind":"damage","tab":"Fire","icon":"spell_fire_fireball","ranks":[2136,2137,2138,8412,8413,10197,10199]},
+    {"key":"flamestrike","kind":"damage","tab":"Fire","icon":"spell_fire_selfdestruct","ranks":[2120,2121,8422,8423,10215,10216]},
+    {"key":"pyroblast","kind":"damage","tab":"Fire","icon":"spell_fire_fireball02","ranks":[11366,12505,12522,12523,12524,12525,12526,18809]},
+    {"key":"scorch","kind":"damage","tab":"Fire","icon":"spell_fire_soulburn","ranks":[2948,8444,8445,8446,10205,10206,10207]},
+    {"key":"blast-wave","kind":"damage","tab":"Fire","icon":"spell_holy_excorcism_02","ranks":[11113,13018,13019,13020,13021]},
+    {"key":"frostfire-bolt","kind":"damage","tab":"Fire","icon":"ability_mage_frostfirebolt","ranks":[401502,1237312,1237313]},
+    {"key":"frostbolt","kind":"damage","tab":"Frost","icon":"spell_frost_frostbolt02","ranks":[116,205,837,7322,8406,8407,8408,10179,10180,10181,25304]},
+    {"key":"frost-nova","kind":"damage","tab":"Frost","icon":"spell_frost_frostnova","ranks":[122,865,6131,10230]},
+    {"key":"cone-of-cold","kind":"damage","tab":"Frost","icon":"spell_frost_glacier","ranks":[120,8492,10159,10160,10161]}
+  ],
+  "warlock": [
+    {"key":"corruption","kind":"damage","tab":"Affliction","icon":"spell_shadow_abominationexplosion","ranks":[172,6222,6223,7648,11671,11672,25311]},
+    {"key":"bane-of-agony","kind":"damage","tab":"Affliction","icon":"spell_shadow_curseofsargeras","ranks":[980,1014,6217,11711,11712,11713]},
+    {"key":"drain-soul","kind":"damage","tab":"Affliction","icon":"spell_shadow_haunting","ranks":[1120,8288,8289,11675]},
+    {"key":"drain-life","kind":"damage","tab":"Affliction","icon":"spell_shadow_lifedrain02","ranks":[689,699,709,7651,11699,11700]},
+    {"key":"siphon-life","kind":"damage","tab":"Affliction","icon":"spell_shadow_requiem","ranks":[18265,18879,18880,18881]},
+    {"key":"death-coil","kind":"damage","tab":"Affliction","icon":"spell_shadow_deathcoil","ranks":[6789,17925,17926]},
+    {"key":"immolate","kind":"damage","tab":"Destruction","icon":"spell_fire_immolation","ranks":[348,707,1094,2941,11665,11667,11668,25309]},
+    {"key":"shadow-bolt","kind":"damage","tab":"Destruction","icon":"spell_shadow_shadowbolt","ranks":[686,695,705,1088,1106,7641,11659,11660,11661,25307]},
+    {"key":"searing-pain","kind":"damage","tab":"Destruction","icon":"spell_fire_soulburn","ranks":[5676,17919,17920,17921,17922,17923]},
+    {"key":"shadowburn","kind":"damage","tab":"Destruction","icon":"spell_shadow_scourgebuild","ranks":[17877,18867,18868,18869,18870,18871]},
+    {"key":"conflagrate","kind":"damage","tab":"Destruction","icon":"spell_fire_fireball","ranks":[1293817,1293818,17962,18930,18931,18932]},
+    {"key":"hellfire","kind":"damage","tab":"Destruction","icon":"spell_fire_incinerate","ranks":[1949,11683,11684]},
+    {"key":"incinerate","kind":"damage","tab":"Destruction","icon":"spell_fire_burnout","ranks":[412758,1293812,1293813]},
+    {"key":"soul-fire","kind":"damage","tab":"Destruction","icon":"spell_fire_fireball02","ranks":[6353,17924]}
+  ]
+}

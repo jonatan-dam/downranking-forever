@@ -2,7 +2,7 @@
 -- (https://foreverchanges.pro/downranking). Run from the repository root with
 -- any Lua 5.1+ interpreter:  lua tests/engine_test.lua
 local ns = {}
-for _, file in ipairs({ "DownrankForever/Data.lua", "DownrankForever/Engine.lua" }) do
+for _, file in ipairs({ "Data.lua", "Engine.lua" }) do
   local chunk = assert(loadfile(file))
   chunk("DownrankForever", ns)
 end

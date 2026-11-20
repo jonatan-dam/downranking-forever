@@ -2,7 +2,7 @@
 
 A World of Warcraft: Forever addon that shows which rank of each heal and nuke is best for your mana and which is best per second (DPS or HPS), at your level and with your gear. It accounts for Forever's penalty on old ranks.
 
-For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the rules and data of the [downranking guide](https://foreverchanges.pro/downranking) and the [downrank calculator](https://foreverchanges.pro/downrank-calculator) on foreverchanges.pro (client build 1.60.1.70959).
+For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the spell data from the game client itself (build 1.60.1.70959) and the penalty rule from the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro.
 
 ## What it does
 
@@ -14,17 +14,19 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 - **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
 
-Covered: priest, druid, paladin, shaman, mage and warlock heals, shields and damage spells, 68 spells and 424 ranks. Hurricane, Consecration, Blizzard and Rain of Fire are not covered yet because the calculator has no Forever data for them.
+Covered: priest, druid, paladin, shaman, mage and warlock heals, shields and damage spells, 68 spells and 424 ranks. Hurricane, Consecration, Blizzard and Rain of Fire are not covered yet: their damage comes from separate area effects the data build does not read.
 
 ## Install
 
-Copy the `DownrankForever` folder into:
+Download a release zip and unzip it into:
 
 ```
 World of Warcraft\_forever_\Interface\AddOns\
 ```
 
-so that you have `...\AddOns\DownrankForever\DownrankForever.toc`, then restart the game or `/reload`.
+so that you have `...\AddOns\DownrankForever\DownrankForever.toc`, then restart the game.
+
+From source: the repository root is the addon folder. Clone or link it as `AddOns\DownrankForever` (the folder must be named `DownrankForever`); `tools/` and `tests/` are left out of releases.
 
 ## Commands
 
@@ -69,24 +71,24 @@ Crits raise every rank by the same share, so they do not change which rank is be
 
 - The 5%-per-level rule is not official. It was measured on heals in the beta up to level 30. Above 30, and for damage spells, it is the guide's assumption. It only affects the planning view and the "keeps X% of its bonus" line. Amounts for your own ranks come from the game.
 - The beta measurements stray from the rule for a few rank 1 spells. Healing Touch 1 and Holy Light 1 behave as if learned at level 0, and Healing Wave 1 fades a bit faster. The planner uses the rule, like the site.
-- Riptide and Flamestrike are flagged by the site as not yet read from the client.
 - The missing-health suggestion uses the low end of each rank's range and ignores crits. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 
 ## Development
 
 ```
-DownrankForever/Data.lua     ranks from the calculator (generated)
-DownrankForever/Engine.lua   the data model: penalty rule, amounts, best rank
-DownrankForever/Live.lua     reads amounts, mana and cast times from the game
-DownrankForever/Core.lua     settings, spellbook, spell power, bar check, commands
-DownrankForever/Tooltip.lua  the tooltip block
-DownrankForever/UI.lua       the /dr window
-DownrankForever/Probe.lua    /dr probe
-tools/extract.js       pulls the dataset out of a saved copy of the calculator page
-tools/gen-lua.js       turns tools/forever.json into DownrankForever/Data.lua
-tests/engine_test.lua  checks the math against every number published in the guide
-tests/smoke_test.lua   loads the whole addon against a mocked WoW API, including real tooltip text from the game
+Data.lua                     every rank's numbers, from the game client (generated)
+Engine.lua                   the data model: penalty rule, amounts, best rank
+Live.lua                     reads amounts, mana and cast times from the game
+Core.lua                     settings, spellbook, spell power, bar check, commands
+Tooltip.lua                  the tooltip block
+UI.lua                       the /dr window
+Probe.lua                    /dr probe
+tools/spells.json            which spell IDs make up each spell, by class (maintained by hand)
+tools/extract-db2.js         reads the client's spell tables into tools/forever.json
+tools/gen-lua.js             turns tools/forever.json into Data.lua
+tests/engine_test.lua        checks the math against every number published in the guide
+tests/smoke_test.lua         loads the whole addon against a mocked WoW API, including real tooltip text from the game
 ```
 
 ### Probe: can the numbers come from the game?
@@ -103,13 +105,18 @@ Results from a level 31 druid with 4 spell power, all 74 ranks of 10 spells:
 - Every amount matches the data's middle value to within about half a point. The data's min-max ranges are often 1 to 2 points narrower than the game's (Wrath, Moonfire, Regrowth), so the game's own numbers are the more exact ones.
 - At 4 spell power most ranks' whole bonus is 1 to 4 points, about the size of the rounding. Only Rejuvenation ranks 1 and 2 can test the penalty, and both follow the rule. No rank contradicts it. Damage spells need more spell power to test.
 
-To refresh the data after a game update:
+### Data from the game client
+
+All numbers in `Data.lua` come from the WoW Forever client's own spell tables (DB2 files: SpellEffect, SpellLevels, SpellMisc, SpellPower, SpellCastTimes, SpellDuration, SpellName). [wago.tools](https://wago.tools/builds) publishes them as CSV for every Forever build (product `wowf`). `tools/spells.json` is the only hand-kept part: which spell IDs are the ranks of each spell.
+
+To refresh the data after a game update, use the new build number (shown on the login screen and on wago.tools):
 
 ```
-curl -sL -o calc.html https://foreverchanges.pro/downrank-calculator
-node tools/extract.js calc.html tools/forever.json
-node tools/gen-lua.js tools/forever.json DownrankForever/Data.lua
+node tools/extract-db2.js 1.60.1.70959 tools/db2 tools/forever.json
+node tools/gen-lua.js tools/forever.json Data.lua
 ```
+
+The CSVs are downloaded into `tools/db2/` (git-ignored). When this replaced the earlier data, all 424 ranks came out identical.
 
 Run the tests from the repository root with any Lua 5.1+ interpreter:
 
@@ -118,4 +125,4 @@ lua tests/engine_test.lua
 lua tests/smoke_test.lua
 ```
 
-Spell data and the downranking rules: [foreverchanges.pro](https://foreverchanges.pro) (guide by Vektor; measurements by Whiteleaf, DoubleZug and holypalaswe).
+Spell data: the WoW Forever client, via [wago.tools](https://wago.tools). The 5%-per-level penalty rule: the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro (guide by Vektor; measurements by Whiteleaf, DoubleZug and holypalaswe).

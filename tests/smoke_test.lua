@@ -219,7 +219,7 @@ function GetMacroSpell(index) return index == 7 and knownIDs.macroSpell or nil e
 
 local files = {}
 if io and io.lines then
-  for line in io.lines(ADDON .. "/" .. ADDON .. ".toc") do
+  for line in io.lines(ADDON .. ".toc") do
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
@@ -227,7 +227,7 @@ else -- minimal Lua builds (e.g. fengari) have no io.lines
 end
 assert(#files == 7, "expected 7 files in the toc")
 for _, file in ipairs(files) do
-  local chunk = assert(loadfile(ADDON .. "/" .. file))
+  local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
 end
 
