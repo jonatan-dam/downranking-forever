@@ -10,7 +10,7 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
   - what this rank heals or deals at your level and spell power, per mana and per second of casting
   - how much of its spell power bonus it still keeps, and when that runs out
   - your best rank for mana (gold) and your best DPS or HPS rank (blue), and how this rank compares
-  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health
+  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health: with its direct heal, or over time for a heal over time like Renew
 - **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
 
@@ -34,10 +34,11 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | --- | --- |
 | `/dr` | open or close the rank table |
 | `/dr <spell>` | open the table on a spell, e.g. `/dr healing wave` |
+| `/dr help` | list the commands and your settings |
 | `/dr check` | list fading ranks on your action bars |
-| `/dr tooltip` | turn the tooltip block on or off |
-| `/dr missing` | turn the missing-health suggestion on or off |
-| `/dr alerts` | turn the level-up check on or off |
+| `/dr tooltip` / `/dr tooltip on` / `off` | toggle the tooltip block, or turn it on or off |
+| `/dr missing` / `/dr missing on` / `off` | toggle the missing-health suggestion, or turn it on or off |
+| `/dr alerts` / `/dr alerts on` / `off` | toggle the level-up check, or turn it on or off |
 | `/dr mode known` / `/dr mode level` | count ranks from your spellbook (default), or every rank up to your level |
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr probe` / `/dr probe <spell>` | record what the game itself reports for each rank (see below) |
@@ -46,7 +47,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 
 ## How it calculates
 
-**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a tooltip cannot be read yet, the rank is estimated from the data and marked with `*`.
+**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game when it gives them. The tooltip says when its advice leans on such an estimate.
 
 **Planning.** For another level or spell power, and for other classes, the addon estimates each rank from the data. For a rank learned at level `T`, at your level `L`:
 
@@ -71,7 +72,7 @@ Crits raise every rank by the same share, so they do not change which rank is be
 
 - The 5%-per-level rule is not official. It was measured on heals in the beta up to level 30. Above 30, and for damage spells, it is the guide's assumption. It only affects the planning view and the "keeps X% of its bonus" line. Amounts for your own ranks come from the game.
 - The beta measurements stray from the rule for a few rank 1 spells. Healing Touch 1 and Holy Light 1 behave as if learned at level 0, and Healing Wave 1 fades a bit faster. The planner uses the rule, like the site.
-- The missing-health suggestion uses the low end of each rank's range and ignores crits. It only works on yourself and your group, where health values are exact.
+- The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 
 ## Development
@@ -96,7 +97,7 @@ CLAUDE.md, .claude/agents/   workflow and subagents for Claude sessions
 
 ### Probe: can the numbers come from the game?
 
-`/dr probe` asks the client about every rank of your class: its description text, mana cost, cast time, learn level, tooltip lines and whether the spellbook reports it. It compares each description with the addon's model in three versions: with your spell power and Forever's penalty, without the penalty, and without spell power. It prints a summary in chat, and `/dr probe <spell>` prints every rank. After a `/reload` the full report is in `WTF\Account\<account>\SavedVariables\DownrankForever.lua`, under `probe` for the whole class and `probeSpells` for single spells. The game rounds the amounts it shows down, and the probe allows for that. The more spell power you wear, the clearer the comparison.
+`/dr probe` asks the client about every rank of your class: its description text, mana cost, cast time, learn level, tooltip lines and whether the spellbook reports it. It compares each description with the addon's model in three versions: with your spell power and Forever's penalty, without the penalty, and without spell power. It prints a summary in chat, and `/dr probe <spell>` prints every rank. After a `/reload` the full report is in `WTF\Account\<account>\SavedVariables\DownrankForever.lua`, under `probe` for the whole class and `probeSpells` for single spells. A report stays there until the next probe of the same kind replaces it. The game rounds the amounts it shows down, and the probe allows for that. The more spell power you wear, the clearer the comparison.
 
 For each rank the probe measures the share of its bonus the game applies, (game amount - amount without spell power) / full bonus, like the site's beta measurements. It compares that with the rule and gives a margin for rounding.
 

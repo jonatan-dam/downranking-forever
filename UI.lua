@@ -61,8 +61,13 @@ local function RowOnEnter(self)
   local spell = rank.spell
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:AddLine(("%s (%s)"):format(ns.GetSpellName(spell), ns.RankLabel(rank)), 1, 0.82, 0)
-  GameTooltip:AddLine(res.source == "game" and "Numbers from the game" or "Estimated from the addon's data",
-    0.6, 0.6, 0.6)
+  local source = "Estimated from the addon's data"
+  if res.source == "game" then
+    source = "Numbers from the game"
+  elseif self.live and res.gameMana then
+    source = "Amount estimated from the addon's data, mana cost from the game"
+  end
+  GameTooltip:AddLine(source, 0.6, 0.6, 0.6)
   GameTooltip:AddDoubleLine("Learned at level", rank.level, 1, 1, 1, 1, 1, 1)
   GameTooltip:AddDoubleLine("From the rank", ns.Round(res.fromRank), 1, 1, 1, 1, 1, 1)
   GameTooltip:AddDoubleLine("From your spell power", ("%d (%s of its bonus)"):format(
@@ -130,6 +135,7 @@ end
 
 local function FillRow(row, res, index, analysis)
   row.res = res
+  row.live = analysis.live
   local rank = res.rank
   local c = row.cells
   c.rank:SetText(rank.rank)
@@ -207,7 +213,9 @@ local function Summary(spell, analysis)
     notes[#notes + 1] = "Amounts, mana and cast times are the game's own, with your talents and haste."
     for _, res in ipairs(analysis.results) do
       if res.source ~= "game" then
-        notes[#notes + 1] = "* Estimated from the addon's data: the game's numbers were not available."
+        notes[#notes + 1] = res.scale
+          and "* Amount estimated from the addon's data, scaled to the ranks the game describes: the game's text was not available."
+          or "* Amount estimated from the addon's data: the game's text was not available."
         break
       end
     end
@@ -283,9 +291,9 @@ local function CreateMainFrame()
   tinsert(UISpecialFrames, "DownrankForeverFrame")
 
   local pos = ns.db.position
-  if pos then
-    f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-  else
+  if not (pos and pcall(f.SetPoint, f, pos[1], UIParent, pos[2], pos[3], pos[4])) then
+    ns.db.position = nil
+    f:ClearAllPoints()
     f:SetPoint("CENTER")
   end
 
@@ -333,7 +341,11 @@ local function CreateMainFrame()
   f.powerLabel:SetPoint("LEFT", f.levelBox, "RIGHT", 18, 0)
   f.powerBox = NumberBox(f, 48, function(value)
     local spell = SelectedSpell()
-    if value and spell then state.powers[ns.PowerLabel(spell)] = value end
+    if not value or not spell then return end
+    -- Your own spell power is no what-if: leaving the box unchanged keeps the
+    -- game's numbers and follows your gear.
+    local own = value == ns.Round(ns.GetPlayerPower(spell))
+    state.powers[ns.PowerLabel(spell)] = (not own) and value or nil
   end)
   f.powerBox:SetPoint("LEFT", f.powerLabel, "RIGHT", 10, 0)
 
@@ -472,6 +484,10 @@ function UI.Refresh()
     if row then FillRow(row, res, i, analysis) end
   end
   frame.summary:SetText(Summary(spell, analysis))
+end
+
+function UI.IsShown()
+  return frame ~= nil and frame:IsShown()
 end
 
 function UI.Toggle()

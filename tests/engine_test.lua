@@ -68,6 +68,20 @@ local pick = ns.CheapestCovering(hw, 260)
 check(pick and pick.rank.rank == 3, "260 missing health picks HW rank 3")
 near(math.floor(hw.results[3].low), 261, 0, "HW r3 low end 261")
 
+-- A heal over time on top does not count toward missing health: Regrowth is
+-- judged by its direct heal. A pure heal over time (Renew) counts its total.
+local regrowth = ns.AnalyzeSpell(spell("DRUID", "regrowth"), 30, 200, byLevel)
+local rg2 = regrowth.results[2]
+check(rg2.low >= 400 and rg2.instantLow < 400, "Regrowth r2 reaches 400 only with its heal over time")
+pick = ns.CheapestCovering(regrowth, 400)
+check(not pick or (pick ~= rg2 and pick.instantLow >= 400), "400 missing is not covered by Regrowth r2's heal over time")
+pick = ns.CheapestCovering(regrowth, 200)
+check(pick and pick.instantLow >= 200 and ns.CoverAmount(pick) == pick.instantLow, "Regrowth covers 200 with its direct heal")
+local renew = ns.AnalyzeSpell(spell("PRIEST", "renew"), 30, 200, byLevel)
+pick = ns.CheapestCovering(renew, 260)
+check(pick and pick.instantLow == nil and ns.CoverAmount(pick) == pick.low and pick.low >= 260,
+  "Renew covers 260 with its whole heal over time")
+
 -- The guide's best rank of each heal at level 30 with 200 Spell Healing.
 local bestAt30 = {
   { "PRIEST", "heal", 1, 6 },

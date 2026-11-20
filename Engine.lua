@@ -58,6 +58,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
   local levels = max(0, min(level, rank.maxLevel or rank.level) - rank.level)
 
   local fromRank, fromGear, first, spread = 0, 0, 0, 0
+  local instantLow -- low end of the direct effects on the first target; nil for a pure heal over time
   local parts = {}
   for _, part in ipairs(rank.parts) do
     -- The game truncates per-level growth to whole points.
@@ -79,6 +80,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
       high = amount + halfSpread,
       ticks = ticks,
     }
+    if part.type ~= "periodic" then instantLow = (instantLow or 0) + amount - halfSpread end
     local targets = ns.ChainFactor(part)
     first = first + amount
     fromRank = fromRank + value * targets
@@ -98,6 +100,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
     first = first,
     low = first - spread / 2,
     high = first + spread / 2,
+    instantLow = instantLow,
     mana = rank.mana,
     cast = cast,
     busy = busy,
@@ -105,6 +108,43 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
     perMana = rank.mana > 0 and total / rank.mana or 0,
     perSecond = busy > 0 and total / busy or total,
   }
+end
+
+-- In a view with the game's numbers, a rank the game has not described (yet)
+-- is estimated from the data, which knows nothing of talents. Its amounts are
+-- scaled by the median of game / data over the ranks the game did describe,
+-- so it compares fairly with them. res.scale records the factor.
+function ns.ScaleEstimates(results)
+  local ratios = {}
+  for _, res in ipairs(results) do
+    if res.source == "game" and (res.modelTotal or 0) > 0 then
+      ratios[#ratios + 1] = res.total / res.modelTotal
+    end
+  end
+  local n = #ratios
+  if n == 0 then return end
+  table.sort(ratios)
+  local ratio = (ratios[floor((n + 1) / 2)] + ratios[floor(n / 2) + 1]) / 2
+  for _, res in ipairs(results) do
+    if res.source ~= "game" then
+      res.scale = ratio
+      res.total, res.first = res.total * ratio, res.first * ratio
+      res.low, res.high = res.low * ratio, res.high * ratio
+      if res.instantLow then res.instantLow = res.instantLow * ratio end
+      res.fromRank, res.fromGear = res.fromRank * ratio, res.fromGear * ratio
+      res.perMana = res.mana > 0 and res.total / res.mana or 0
+      res.perSecond = res.busy > 0 and res.total / res.busy or res.total
+    end
+  end
+end
+
+-- True when a game-numbers analysis had to estimate any rank the player has.
+function ns.HasEstimates(analysis)
+  if not analysis.live then return false end
+  for _, res in ipairs(analysis.results) do
+    if res.available and res.source ~= "game" then return true end
+  end
+  return false
 end
 
 -- Evaluates every rank of a spell and classifies them like the guide's table:
@@ -119,11 +159,17 @@ end
 -- ns.EvaluateLive reads the game's own numbers instead.
 function ns.AnalyzeSpell(spell, level, power, isAvailable, evaluate)
   evaluate = evaluate or ns.EvaluateRank
+  local live = evaluate ~= ns.EvaluateRank
   local results, best, top, fastest = {}, nil, nil, nil
   for i, rank in ipairs(spell.ranks) do
     local res = evaluate(rank, level, power)
     res.available = isAvailable(rank, level) and true or false
     results[i] = res
+  end
+  if live then ns.ScaleEstimates(results) end
+
+  for _, res in ipairs(results) do
+    local rank = res.rank
     if res.available then
       -- Strict comparisons keep the cheaper rank on ties.
       if not best or res.perMana > best.perMana + 1e-9 then best = res end
@@ -152,7 +198,7 @@ function ns.AnalyzeSpell(spell, level, power, isAvailable, evaluate)
     spell = spell,
     level = level,
     power = power,
-    live = evaluate ~= ns.EvaluateRank,
+    live = live,
     results = results,
     best = best,
     top = top,
@@ -166,11 +212,17 @@ function ns.PerManaGain(res, than)
   return res.perMana / than.perMana - 1
 end
 
+-- The least a rank heals its first target for: its direct heal right away,
+-- or the whole total of a heal over time that has no direct part.
+function ns.CoverAmount(res)
+  return res.instantLow or res.low
+end
+
 -- Cheapest available rank whose smallest first-target amount covers `missing`.
 function ns.CheapestCovering(analysis, missing)
   local pick
   for _, res in ipairs(analysis.results) do
-    if res.available and res.low >= missing then
+    if res.available and ns.CoverAmount(res) >= missing then
       if not pick or res.mana < pick.mana then pick = res end
     end
   end
