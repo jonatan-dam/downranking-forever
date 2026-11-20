@@ -317,6 +317,19 @@ check(table.concat(GameTooltip.lines, "\n"):find("estimated from the addon's dat
   "a heal without a readable description says it is estimated")
 GameTooltip:Fire("OnTooltipCleared")
 
+-- Missing health with heals over time: Regrowth covers it with its direct
+-- heal ("at once"), Renew with its whole total ("over time").
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = spellRank("DRUID", "regrowth", 1).id })
+tip = table.concat(GameTooltip.lines, "\n")
+check(tip:find("Target missing 260: Rank %d+ covers it at once for %d+ mana"), "Regrowth covers missing health at once:\n" .. tip)
+GameTooltip:Fire("OnTooltipCleared")
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = spellRank("PRIEST", "renew", 1).id })
+tip = table.concat(GameTooltip.lines, "\n")
+check(tip:find("Target missing 260: Rank %d+ covers it over time for %d+ mana"), "Renew covers missing health over time:\n" .. tip)
+GameTooltip:Fire("OnTooltipCleared")
+
 -- A damage spell: school power, DPS wording.
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "lightning-bolt", 1).id })

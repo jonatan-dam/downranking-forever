@@ -13,6 +13,14 @@ local function TargetMissingHealth()
   if missing > 0 then return missing end
 end
 
+-- How a rank's covering amount is meant: a pure heal over time covers it over
+-- time; a heal with a heal over time on top covers it with its direct heal.
+local function CoverWhen(res)
+  if res.instantLow == nil then return " over time" end
+  if res.low - res.instantLow >= 1 then return " at once" end
+  return ""
+end
+
 local function AddAdvice(tooltip, rank)
   local spell = rank.spell
   local analysis = ns.AnalyzeForPlayer(spell)
@@ -81,11 +89,11 @@ local function AddAdvice(tooltip, rank)
     if ok and missing then
       local pick = ns.CheapestCovering(analysis, missing)
       if pick then
-        tooltip:AddLine(("Target missing %d: %s covers it for %d mana"):format(
-          missing, ns.RankLabel(pick.rank), pick.mana), 0.4, 0.8, 1)
+        tooltip:AddLine(("Target missing %d: %s covers it%s for %d mana"):format(
+          ns.Round(missing), ns.RankLabel(pick.rank), CoverWhen(pick), ns.Round(pick.mana)), 0.4, 0.8, 1)
       else
-        tooltip:AddLine(("Target missing %d: no rank covers it, %s heals about %d"):format(
-          missing, ns.RankLabel(top.rank), ns.Round(top.first)), 0.4, 0.8, 1)
+        tooltip:AddLine(("Target missing %d: no rank covers it, %s heals at least %d%s"):format(
+          ns.Round(missing), ns.RankLabel(top.rank), ns.Round(ns.CoverAmount(top)), CoverWhen(top)), 0.4, 0.8, 1)
       end
     end
   end

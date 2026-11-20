@@ -58,6 +58,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
   local levels = max(0, min(level, rank.maxLevel or rank.level) - rank.level)
 
   local fromRank, fromGear, first, spread = 0, 0, 0, 0
+  local instantLow -- low end of the direct effects on the first target; nil for a pure heal over time
   local parts = {}
   for _, part in ipairs(rank.parts) do
     -- The game truncates per-level growth to whole points.
@@ -79,6 +80,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
       high = amount + halfSpread,
       ticks = ticks,
     }
+    if part.type ~= "periodic" then instantLow = (instantLow or 0) + amount - halfSpread end
     local targets = ns.ChainFactor(part)
     first = first + amount
     fromRank = fromRank + value * targets
@@ -98,6 +100,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
     first = first,
     low = first - spread / 2,
     high = first + spread / 2,
+    instantLow = instantLow,
     mana = rank.mana,
     cast = cast,
     busy = busy,
@@ -127,6 +130,7 @@ function ns.ScaleEstimates(results)
       res.scale = ratio
       res.total, res.first = res.total * ratio, res.first * ratio
       res.low, res.high = res.low * ratio, res.high * ratio
+      if res.instantLow then res.instantLow = res.instantLow * ratio end
       res.fromRank, res.fromGear = res.fromRank * ratio, res.fromGear * ratio
       res.perMana = res.mana > 0 and res.total / res.mana or 0
       res.perSecond = res.busy > 0 and res.total / res.busy or res.total
@@ -208,11 +212,17 @@ function ns.PerManaGain(res, than)
   return res.perMana / than.perMana - 1
 end
 
+-- The least a rank heals its first target for: its direct heal right away,
+-- or the whole total of a heal over time that has no direct part.
+function ns.CoverAmount(res)
+  return res.instantLow or res.low
+end
+
 -- Cheapest available rank whose smallest first-target amount covers `missing`.
 function ns.CheapestCovering(analysis, missing)
   local pick
   for _, res in ipairs(analysis.results) do
-    if res.available and res.low >= missing then
+    if res.available and ns.CoverAmount(res) >= missing then
       if not pick or res.mana < pick.mana then pick = res end
     end
   end

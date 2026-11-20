@@ -10,7 +10,7 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
   - what this rank heals or deals at your level and spell power, per mana and per second of casting
   - how much of its spell power bonus it still keeps, and when that runs out
   - your best rank for mana (gold) and your best DPS or HPS rank (blue), and how this rank compares
-  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health
+  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health: with its direct heal, or over time for a heal over time like Renew
 - **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
 
@@ -71,7 +71,7 @@ Crits raise every rank by the same share, so they do not change which rank is be
 
 - The 5%-per-level rule is not official. It was measured on heals in the beta up to level 30. Above 30, and for damage spells, it is the guide's assumption. It only affects the planning view and the "keeps X% of its bonus" line. Amounts for your own ranks come from the game.
 - The beta measurements stray from the rule for a few rank 1 spells. Healing Touch 1 and Holy Light 1 behave as if learned at level 0, and Healing Wave 1 fades a bit faster. The planner uses the rule, like the site.
-- The missing-health suggestion uses the low end of each rank's range and ignores crits. It only works on yourself and your group, where health values are exact.
+- The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth, Riptide) does not count toward it; a pure heal over time (Renew, Rejuvenation) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 
 ## Development

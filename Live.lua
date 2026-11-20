@@ -164,9 +164,11 @@ function ns.EvaluateLive(rank, level, power)
 
   local base = ns.EvaluateRank(rank, level, 0)
   local first, total, fromRank, low, high = 0, 0, 0, 0, 0
+  local instantLow
   for i, part in ipairs(rank.parts) do
     local targets = ns.ChainFactor(part)
     local value = found[i]
+    if part.type ~= "periodic" then instantLow = (instantLow or 0) + value.low end
     first = first + value.value
     low = low + value.low
     high = high + value.high
@@ -185,6 +187,7 @@ function ns.EvaluateLive(rank, level, power)
     first = first,
     low = low,
     high = high,
+    instantLow = instantLow,
     mana = mana,
     cast = cast,
     busy = busy,
