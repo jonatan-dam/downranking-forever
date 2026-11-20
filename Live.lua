@@ -27,15 +27,19 @@ end
 
 -- The description's value for one effect of the model (an EvaluateRank part):
 -- the "X to Y" pair whose middle, or the single number, is closest to it.
--- Heals over time show their total; channels show one tick ("87 every 2 sec").
+-- Heals over time show their total. Channels show either one tick ("87 every
+-- 2 sec") or the total ("150 Shadow damage over 3 sec"), so both are tried.
 -- Returns nil when nothing is within 30%, e.g. only a duration is left.
 -- used marks numbers already taken by another effect.
 function ns.FindGameValue(numbers, used, part, channel)
   local best, bestDiff, bestIndex
   if part.type == "direct" and part.high - part.low >= 1 then
+    -- A range is about as wide as the model's; this skips pairs of unrelated
+    -- numbers such as "within 10 yards ... for 52 to 60".
+    local maxWidth = (part.high - part.low) * 2 + 3
     for i = 1, #numbers - 1 do
       local a, b = numbers[i], numbers[i + 1]
-      if not used[i] and not used[i + 1] and b > a then
+      if not used[i] and not used[i + 1] and b > a and b - a <= maxWidth then
         local diff = math.abs((a + b) / 2 - part.amount)
         if not bestDiff or diff < bestDiff then bestDiff, bestIndex = diff, i end
       end
@@ -46,18 +50,27 @@ function ns.FindGameValue(numbers, used, part, channel)
     return { kind = "range", value = (low + high) / 2, low = low, high = high }
   end
 
+  -- Each reading is how many ticks one shown number stands for. The best
+  -- match is the number closest to its target, relative to its tolerance.
   local ticks = (part.type == "periodic" and channel) and (part.ticks or 1) or 1
-  local target = part.amount / ticks
-  for i, n in ipairs(numbers) do
-    if not used[i] then
-      local diff = math.abs(n - target)
-      if not bestDiff or diff < bestDiff then best, bestDiff, bestIndex = n, diff, i end
+  local readings = ticks > 1 and { ticks, 1 } or { 1 }
+  local bestScore, bestTicks
+  for _, perNumber in ipairs(readings) do
+    local target = part.amount / perNumber
+    local tolerance = math.max(3, target * 0.3)
+    for i, n in ipairs(numbers) do
+      if not used[i] then
+        local score = math.abs(n - target) / tolerance
+        if score <= 1 and (not bestScore or score < bestScore) then
+          best, bestScore, bestIndex, bestTicks = n, score, i, perNumber
+        end
+      end
     end
   end
-  if not best or bestDiff > math.max(3, target * 0.3) then return nil end
+  if not best then return nil end
   used[bestIndex] = true
-  local value = best * ticks
-  return { kind = "single", shown = best, ticks = ticks, value = value, low = value, high = value }
+  local value = best * bestTicks
+  return { kind = "single", shown = best, ticks = bestTicks, value = value, low = value, high = value }
 end
 
 -- Finds every effect of a rank in a description. Direct effects go first so a

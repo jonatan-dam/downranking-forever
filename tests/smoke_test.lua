@@ -523,6 +523,49 @@ check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Regrowth: no contradicti
 rs, rv = probeReal("tranquility")
 check(rs.nomatch == 0, "real Tranquility: ticks read from 'every 2 sec', got " .. rv)
 
+-- Channels: some texts show one tick, others the total (vanilla wording).
+local function readValue(class, key, rankNo, lvl, power, template)
+  local rank = spellRank(class, key, rankNo)
+  local model = ns.EvaluateRank(rank, lvl, power)
+  local shown = math.floor(model.total / (template.perTick and model.parts[1].ticks or 1))
+  local found = ns.ReadDescription(template.text:format(shown, shown), rank, model)
+  return found and found[1].value, template.perTick and shown * model.parts[1].ticks or shown
+end
+local channelTexts = {
+  { "PRIEST", "mind-flay", { text = "Assault the target's mind with Shadow energy, causing %d Shadow damage over 3 sec and slowing their movement speed by 50%%." } },
+  { "WARLOCK", "drain-soul", { text = "Drains the soul of the target, causing %d Shadow damage over 15 sec.  If the target dies while being drained, the caster gains a Soul Shard." } },
+  { "PRIEST", "starshards", { text = "Rains starshards down on the enemy target's head, causing %d Arcane damage over 6 sec." } },
+  { "MAGE", "arcane-missiles", { perTick = true, text = "Launches Arcane Missiles at the enemy, causing %d Arcane damage each second for 3 sec." } },
+  { "WARLOCK", "drain-life", { perTick = true, text = "Transfers %d health every 1 sec from the target to the caster.  Lasts 5 sec." } },
+  { "WARLOCK", "hellfire", { perTick = true, text = "Ignites the area surrounding the caster, causing %d Fire damage to herself and %d Fire damage to all nearby enemies every 1 sec.  Lasts 15 sec." } },
+}
+for _, case in ipairs(channelTexts) do
+  local class, key, template = case[1], case[2], case[3]
+  local list
+  for _, s in ipairs(ns.Spells[class]) do if s.key == key then list = s.ranks end end
+  for rankNo, rank in ipairs(list) do
+    for _, power in ipairs({ 0, 80, 200, 400 }) do
+      local lvl = math.min(60, rank.level + 10)
+      local value, expected = readValue(class, key, rankNo, lvl, power, template)
+      check(value == expected, ("%s rank %d at %d power reads %s from its text, got %s"):format(
+        key, rankNo, power, tostring(expected), tostring(value)))
+    end
+  end
+end
+
+-- A range is not built from two unrelated numbers ("within 10 yards ... for 52").
+do
+  local rank = spellRank("PRIEST", "holy-nova", 1)
+  local model = ns.EvaluateRank(rank, 24, 40)
+  local low, high = math.floor(model.low) + 2, math.floor(model.high) + 2
+  local healLow = ns.Round(model.parts[1].amount * 2 - 10) -- (10 + healLow) / 2 sits on the model
+  local text = ("Causes an explosion of holy light around the caster, causing %d to %d Holy damage to all enemy targets within 10 yards and healing all party members within 10 yards for %d to %d."):format(
+    low, high, healLow, healLow + 8)
+  local found = ns.ReadDescription(text, rank, model)
+  check(found and found[1].low == low and found[1].high == high,
+    ("Holy Nova reads %d to %d, got %s"):format(low, high, found and (found[1].low .. " to " .. found[1].high) or "nothing"))
+end
+
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
 GetSpellBonusHealing = function() return 200 end
 GetSpellBonusDamage = savedDamage
