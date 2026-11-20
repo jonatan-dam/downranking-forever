@@ -46,7 +46,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 
 ## How it calculates
 
-**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a tooltip cannot be read yet, the rank is estimated from the data and marked with `*`.
+**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game. The tooltip says when its advice leans on such an estimate.
 
 **Planning.** For another level or spell power, and for other classes, the addon estimates each rank from the data. For a rank learned at level `T`, at your level `L`:
 

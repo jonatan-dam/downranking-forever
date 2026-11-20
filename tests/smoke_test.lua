@@ -146,17 +146,21 @@ function ChatEdit_GetActiveWindow() return NewObject("EditBox") end
 -- model and rounded down like the game; other spells have none, so the addon
 -- falls back to its data for them. Switches for later tests: rank 1 without
 -- the penalty (for the probe), a mana cost talent and haste.
-local probe = { spellbook = {}, rank1NoPenalty = false, manaScale = 1, haste = 1 }
+-- talent multiplies the described amounts; unloaded holds spell IDs whose
+-- description the client has not loaded yet.
+local probe = { spellbook = {}, rank1NoPenalty = false, manaScale = 1, haste = 1, talent = 1, unloaded = {} }
 local function round(x) return math.floor(x + 0.5) end
 C_Spell = {
   GetSpellName = function(id) return nil end, -- force the English fallback
   GetSpellTexture = function(id) return 136052 end,
   PickupSpell = function(id) log("pickup " .. id) end,
+  RequestLoadSpellData = function(id) log("load " .. id) end,
   GetSpellDescription = function(id)
     local rank = ns.BySpellID[id]
-    if not rank or rank.spell.key ~= "healing-wave" then return "" end
+    if not rank or rank.spell.key ~= "healing-wave" or probe.unloaded[id] then return "" end
     local res = ns.EvaluateRank(rank, level, 200, (probe.rank1NoPenalty and rank.rank == 1) and 1 or nil)
-    return ("Heals a friendly target for %d to %d."):format(math.floor(res.low), math.floor(res.high))
+    return ("Heals a friendly target for %d to %d."):format(
+      math.floor(res.low * probe.talent), math.floor(res.high * probe.talent))
   end,
   GetSpellPowerCost = function(id)
     local rank = ns.BySpellID[id]
@@ -309,7 +313,7 @@ check(#GameTooltip.lines == 0, "unknown spells get no lines")
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = lhw1.id })
 print("--- tooltip, Lesser Healing Wave rank 1 ---\n" .. table.concat(GameTooltip.lines, "\n"))
-check(table.concat(GameTooltip.lines, "\n"):find("Estimated from the addon's data"),
+check(table.concat(GameTooltip.lines, "\n"):find("estimated from the addon's data"),
   "a heal without a readable description says it is estimated")
 GameTooltip:Fire("OnTooltipCleared")
 
@@ -343,6 +347,29 @@ ns.UI.Refresh()
 check(row3.cells.mana.text == 72, "row 3 mana after a 10% talent, got " .. tostring(row3.cells.mana.text))
 check(row3.cells.cast.text == "2.2s", "row 3 cast time with 15% haste, got " .. tostring(row3.cells.cast.text))
 probe.manaScale, probe.haste = 1, 1
+
+-- +10% healing and -5% mana talents, and rank 3's description not loaded yet:
+-- its estimate is scaled to the ranks the game read and uses the game's mana,
+-- so it stays the best for mana, and the advice says it leans on an estimate.
+probe.talent, probe.manaScale, probe.unloaded[hw3.id] = 1.1, 0.95, true
+output = {}
+ns.UI.Refresh()
+check(row3.cells.verdict.text:find("Best for mana"), "an unloaded rank 3 stays best for mana, got "
+  .. tostring(row3.cells.verdict.text) .. " / row 2: " .. tostring(frame.rows[2].cells.verdict.text))
+check(row3.cells.amount.text == "301*", "rank 3 estimate scaled by the talent, got " .. tostring(row3.cells.amount.text))
+check(row3.cells.mana.text == 76, "an estimated rank still uses the game's mana, got " .. tostring(row3.cells.mana.text))
+check(logged("load " .. hw3.id), "an unloaded description is requested from the client")
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "healing-wave", 2).id })
+check(table.concat(GameTooltip.lines, "\n"):find("Some of your ranks are estimated"),
+  "a read rank's tooltip says when other ranks are estimated")
+GameTooltip:Fire("OnTooltipCleared")
+-- The description arrives: the window refreshes with the game's number.
+probe.unloaded[hw3.id] = nil
+eventFrame:Fire("OnEvent", "SPELL_DATA_LOAD_RESULT", hw3.id, true)
+check(row3.cells.amount.text == "301", "rank 3 read after its data loads, got " .. tostring(row3.cells.amount.text))
+probe.talent, probe.manaScale = 1, 1
+ns.UI.Refresh()
 
 -- /dr numbers data shows the estimate instead.
 SlashCmdList.DOWNRANKFOREVER("numbers data")

@@ -140,13 +140,27 @@ end
 -- Evaluating a rank with the game's numbers
 ---------------------------------------------------------------------------
 
--- Same result as ns.EvaluateRank, with the game's amount, mana cost and cast
--- time when it can read them (source = "game"), else the data's (source = "data").
+-- Same result as ns.EvaluateRank, with the game's mana cost and cast time, and
+-- the game's amount when it can read the description (source = "game"). When
+-- it cannot, the amount is the data's (source = "data"); ns.AnalyzeSpell then
+-- scales it to match the ranks the game did describe.
 function ns.EvaluateLive(rank, level, power)
   local model = ns.EvaluateRank(rank, level, power)
+  local mana = ns.GameManaCost(rank.id)
+  if not mana or mana <= 0 then mana = rank.mana end
+  local cast = rank.cast
+  local castMs = ns.GameCastTime(rank.id)
+  if castMs and castMs > 0 and not rank.channel then cast = castMs / 1000 end
+  local busy = rank.channel and rank.cast or math.max(cast, ns.GCD)
+
   local text = ns.GameDescription(rank.id)
   local found = text and ns.ReadDescription(text, rank, model)
-  if not found then return model end
+  if not found then
+    model.mana, model.cast, model.busy = mana, cast, busy
+    model.perMana = mana > 0 and model.total / mana or 0
+    model.perSecond = busy > 0 and model.total / busy or model.total
+    return model
+  end
 
   local base = ns.EvaluateRank(rank, level, 0)
   local first, total, fromRank, low, high = 0, 0, 0, 0, 0
@@ -160,16 +174,10 @@ function ns.EvaluateLive(rank, level, power)
     fromRank = fromRank + base.parts[i].amount * targets
   end
 
-  local mana = ns.GameManaCost(rank.id)
-  if not mana or mana <= 0 then mana = rank.mana end
-  local cast = rank.cast
-  local castMs = ns.GameCastTime(rank.id)
-  if castMs and castMs > 0 and not rank.channel then cast = castMs / 1000 end
-  local busy = rank.channel and rank.cast or math.max(cast, ns.GCD)
-
   return {
     rank = rank,
     source = "game",
+    modelTotal = model.total,
     share = model.share,
     fromRank = fromRank,
     fromGear = math.max(0, total - fromRank),

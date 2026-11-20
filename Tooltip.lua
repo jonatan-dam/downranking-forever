@@ -90,8 +90,11 @@ local function AddAdvice(tooltip, rank)
     end
   end
 
+  -- Advice that leans on an estimate says so, even when this rank was read.
   if analysis.live and res.source ~= "game" then
-    tooltip:AddLine(Color(GREY, "Estimated from the addon's data: the game's numbers were not available"))
+    tooltip:AddLine(Color(GREY, "Amount estimated from the addon's data: the game's text was not available"))
+  elseif ns.HasEstimates(analysis) then
+    tooltip:AddLine(Color(GREY, "Some of your ranks are estimated from the addon's data: the game's text was not available"))
   elseif analysis.level > ns.MEASURED_TO and not analysis.live then
     tooltip:AddLine(Color(GREY, ("Penalty above level %d is extrapolated from beta measurements"):format(ns.MEASURED_TO)))
   end

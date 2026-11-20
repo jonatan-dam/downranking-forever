@@ -61,8 +61,13 @@ local function RowOnEnter(self)
   local spell = rank.spell
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:AddLine(("%s (%s)"):format(ns.GetSpellName(spell), ns.RankLabel(rank)), 1, 0.82, 0)
-  GameTooltip:AddLine(res.source == "game" and "Numbers from the game" or "Estimated from the addon's data",
-    0.6, 0.6, 0.6)
+  local source = "Estimated from the addon's data"
+  if res.source == "game" then
+    source = "Numbers from the game"
+  elseif self.live then
+    source = "Amount estimated from the addon's data, mana and cast time from the game"
+  end
+  GameTooltip:AddLine(source, 0.6, 0.6, 0.6)
   GameTooltip:AddDoubleLine("Learned at level", rank.level, 1, 1, 1, 1, 1, 1)
   GameTooltip:AddDoubleLine("From the rank", ns.Round(res.fromRank), 1, 1, 1, 1, 1, 1)
   GameTooltip:AddDoubleLine("From your spell power", ("%d (%s of its bonus)"):format(
@@ -130,6 +135,7 @@ end
 
 local function FillRow(row, res, index, analysis)
   row.res = res
+  row.live = analysis.live
   local rank = res.rank
   local c = row.cells
   c.rank:SetText(rank.rank)
@@ -207,7 +213,7 @@ local function Summary(spell, analysis)
     notes[#notes + 1] = "Amounts, mana and cast times are the game's own, with your talents and haste."
     for _, res in ipairs(analysis.results) do
       if res.source ~= "game" then
-        notes[#notes + 1] = "* Estimated from the addon's data: the game's numbers were not available."
+        notes[#notes + 1] = "* Amount estimated from the addon's data, scaled to the ranks the game describes: the game's text was not available."
         break
       end
     end
