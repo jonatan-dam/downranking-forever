@@ -10,7 +10,7 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
   - what this rank heals or deals at your level and spell power, per mana and per second of casting
   - how much of its spell power bonus it still keeps, and when that runs out
   - your best rank for mana (gold) and your best DPS or HPS rank (blue), and how this rank compares
-  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health: with its direct heal, or over time for a heal over time like Renew
+  - the cheapest rank that covers the missing health of whoever the heal would land on, with its direct heal, or over time for a heal over time like Renew. That is a friendly party or raid member you target, or you when you have no friendly target.
 - **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
 
@@ -18,13 +18,18 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 
 The game does not let an addon choose what you cast: casting must come from your key press, and macros cannot check health. Within those rules, two helpers get close. Choose them in the `/dr` window's second dropdown or with `/dr helper`: **Glow on bars** (the default), **Modifier macros**, **Glow and macros**, or **No helpers**.
 
-- **Glow on bars.** Put a few ranks of a heal on your default action bars. While someone is missing health, the addon lights up the button holding the cheapest of those ranks whose direct heal covers it, or the biggest rank when none does. It updates live, in combat too. Each direct heal on your bars gets its own glow; heals over time are left out. The heal goes to your friendly target, or to you when you have none. Health is exact only for you and your group, so a friendly player outside your group gets no glow.
+- **Glow on bars.** Put a few ranks of a heal on your default action bars. While someone is missing health, the addon lights up the button holding the cheapest of those ranks whose direct heal covers it, or the biggest rank when none does.
+  - It updates live, also in combat, as long as the game lets addons read that health (see Caveats).
+  - Each direct heal on your bars gets its own glow; heals over time are left out.
+  - The heal goes to your friendly target, or to you when you have none. Health is exact only for you and your group, so a friendly player outside your group gets no glow.
 - **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
   - No modifier casts the best rank for mana.
   - Shift casts the best rank per second.
-  - Alt casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect.
+  - Ctrl casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect. It is Ctrl rather than Alt because Alt is the game's self-cast key.
 
-  The addon rewrites the macro as you train ranks, level and change gear. The game only allows that out of combat, so a change in combat waits for the fight to end. If you delete the macro yourself, the addon stops keeping it rather than making it again.
+  The macro only ever names ranks you have trained. The addon rewrites it as you train ranks, level and change gear. The game only allows that out of combat, and the addon also waits while the macro window is open, so a change can wait for the fight to end or for the window to close. If you delete the macro yourself, the addon stops keeping it rather than making it again. While the helper setting leaves macros off, your macros stay on your bars but are not updated.
+
+After updating to a version with new files, restart the game fully: a `/reload` does not load new addon files. `/dr helper` says so if they are missing.
 
 Covered: priest, druid, paladin, shaman, mage and warlock heals, shields and damage spells, 68 spells and 424 ranks. Hurricane, Consecration, Blizzard and Rain of Fire are not covered yet: their damage comes from separate area effects the data build does not read.
 
@@ -91,7 +96,7 @@ Crits raise every rank by the same share, so they do not change which rank is be
 - The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 - The glow works with the default action bars only. Bar addons such as Bartender or Dominos use their own buttons, and the addon does not find those.
-- Health the game keeps secret in combat counts as unknown: no glow and no missing-health line. No installed Forever addon showed whether Forever hides health this way, so the addon checks every time.
+- Forever runs on the newer game engine, which can hide numbers from addons in combat. One installed Forever addon says other players' mana is hidden that way, and others check health for it. If the game hides your target's health, there is no glow and no missing-health line. That may be the case for party members in combat; it has not been tested in a group fight yet. `/dr helper` tells you when health is hidden.
 
 ## Development
 

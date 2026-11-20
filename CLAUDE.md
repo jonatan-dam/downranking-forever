@@ -45,7 +45,9 @@ npm run gen
 ## Layout
 
 - The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Glow.lua`, `Macros.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
-- Files after `Core.lua` react to events through `ns.OnEvent(event, handler[, unit, unit])`, not frames of their own. Core's own handling runs first.
+- Files after `Core.lua` react to events through `ns.OnEvent(event, handler[, unit, unit])`, not frames of their own.
+  - Core's own handling runs first, and every handler runs under `pcall`: an error is reported once and does not stop the others.
+  - The first call for an event decides its units, so unit handlers check the unit they get.
 - `Glow.lua` lights the action button holding the rank to cast; `Macros.lua` keeps `DR <spell>` macros up to date. The game does not let addons choose what to cast, so these only inform or prepare: never call cast functions.
 - `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
 - `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.
@@ -73,7 +75,10 @@ npm run gen
 - The spellbook reports lower ranks as known.
 - Spell descriptions include your spell power and the old-rank penalty, rounded down. Numbers of 1,000 and up print as `1,075`.
 - `C_Spell.GetSpellInfo(id).castTime` includes haste, and is 0 for channels.
-- Health: Forever uses `UNIT_HEALTH` and `UNIT_MAXHEALTH`, not `UNIT_HEALTH_FREQUENT`. Forever has the secret-value API (`issecretvalue`, `C_Secrets`), so read health through `ns.HealTarget()`, which treats secret numbers as unknown.
+- Health: Forever uses `UNIT_HEALTH` and `UNIT_MAXHEALTH`, not `UNIT_HEALTH_FREQUENT`.
+  - Forever has the secret-value API (`issecretvalue`, `C_Secrets`). The installed HealerTrafficLight addon says Forever runs the Midnight engine and hides other players' mana in combat.
+  - Whether health is hidden in combat is untested. Read health through `ns.HealTarget()`, which treats hidden numbers as unknown and returns why.
+- Macros name only trained ranks (`Macros.Analyze` counts known ranks whatever `/dr mode` says). Ctrl, not Alt, is the macros' extra modifier, because Alt is the default self-cast key.
 - Macros: `CreateMacro(name, iconFileID, body, perCharacter)`, `EditMacro(index, name, icon, body)`, and `GetMacroIndexByName` returning 0 when missing, are used by a Forever-compatible addon (SilverDragon). Text is limited to 255 characters and names to 16.
 - Not yet confirmed in game: the default action button frames (`ActionButton1`…, `MultiBar*Button1`…) and their `.action` slot, and `GetActionInfo` on macro slots. `/dr helper` reports how many buttons it found.
 - The penalty rule (full bonus for 17 levels after learning, then −5% a level) matched every rank measured so far. A real test needs 50+ spell power.

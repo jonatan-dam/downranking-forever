@@ -2,12 +2,14 @@
 -- modifier key:
 --   no modifier  the best rank for mana
 --   Shift        the best rank per second (HPS or DPS)
---   Alt          heals: the smallest rank worth a slot, for topping up;
+--   Ctrl         heals: the smallest rank worth a slot, for topping up;
 --                damage: rank 1, for its effect (a rank 1 Frostbolt still slows)
+-- Ctrl rather than Alt, because Alt is the game's self-cast key.
 -- The addon rewrites the macros when your ranks, level, talents or gear
--- change. The game only allows that out of combat, so a change in combat
--- waits for the end of the fight. The macros are per character and named
--- "DR <spell>". On with /dr helper macro or both.
+-- change, and only names ranks you have trained. The game allows that only
+-- out of combat, and the addon also waits while the macro window is open, so
+-- a change can wait for the end of a fight. The macros are per character and
+-- named "DR <spell>". They are kept up to date while /dr helper is macro or both.
 local _, ns = ...
 
 local Macros = {}
@@ -15,12 +17,13 @@ ns.Macros = Macros
 
 local ICON = 134400   -- the question mark: with #showtooltip the game shows the spell being cast
 local MAX_BODY = 255  -- the game's limit for macro text
-local MAX_NAME = 16
-local pending = false -- an update waits for the end of combat
+local MAX_NAME = 16   -- and for macro names
+local pending = false -- an update waits for the end of combat or for the macro window to close
 local requested = false
+local watchingMacroWindow = false
 
 ---------------------------------------------------------------------------
--- Text
+-- Names
 ---------------------------------------------------------------------------
 
 -- Cuts a string to at most n bytes without splitting a UTF-8 character.
@@ -34,7 +37,17 @@ local function Cut(text, n)
   return text:sub(1, n)
 end
 
--- "DR Healing Wave"; a long name shortens to its initials ("DR LHW").
+local function Trim(text)
+  return (text:gsub("%s+$", ""))
+end
+
+-- The kept macros: [spell key] = macro name.
+local function Kept()
+  return ns.charDB and ns.charDB.macros or {}
+end
+
+-- The name a new macro for this spell gets: "DR Healing Wave". A long
+-- English name shortens to its initials ("DR LHW"); others are cut to fit.
 function Macros.Name(spell)
   local spellName = ns.GetSpellName(spell)
   local name = "DR " .. spellName
@@ -42,29 +55,57 @@ function Macros.Name(spell)
   if not spellName:find("[\128-\255]") then
     local initials = ""
     for word in spellName:gmatch("%w+") do initials = initials .. word:sub(1, 1):upper() end
-    if initials ~= "" then return Cut("DR " .. initials, MAX_NAME) end
+    if initials ~= "" then return Trim(Cut("DR " .. initials, MAX_NAME)) end
   end
-  return Cut(name, MAX_NAME)
+  return Trim(Cut(name, MAX_NAME))
 end
 
--- The ranks the macro casts: plain, shift and alt results (shift and alt may
--- be nil or the same as plain). Nil when no rank is known yet.
+-- A name no other kept macro uses. Cut names can clash: "Слово Тьмы: Боль"
+-- and "Слово Тьмы: Смерть" both cut to "DR Слово Т". A clash gets a digit.
+function Macros.NameFor(spell)
+  local kept = Kept()[spell.key]
+  if kept then return kept end
+  local taken = {}
+  for key, name in pairs(Kept()) do
+    if key ~= spell.key then taken[name] = true end
+  end
+  local name = Macros.Name(spell)
+  if not taken[name] then return name end
+  for digit = 2, 9 do
+    local candidate = Trim(Cut(name, MAX_NAME - 1)) .. digit
+    if not taken[candidate] then return candidate end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Text
+---------------------------------------------------------------------------
+
+-- Your ranks as you are now, counting trained ranks only: a macro must
+-- never name a rank you cannot cast, whatever /dr mode says.
+function Macros.Analyze(spell)
+  local level = UnitLevel("player")
+  return ns.AnalyzeSpell(spell, level, ns.GetPlayerPower(spell), ns.IsRankKnown, ns.Evaluator(spell, level))
+end
+
+-- The ranks the macro casts: plain, shift and ctrl results (shift and ctrl
+-- may be nil or the same as plain). Nil when no rank is trained yet.
 function Macros.Choices(spell, analysis)
   local plain, shift = analysis.best, analysis.fastest
   if not plain then return nil end
-  local alt
+  local ctrl
   if spell.kind == "damage" then
     local first = analysis.results[1]
-    if first and first.available then alt = first end
+    if first and first.available then ctrl = first end
   else
     for _, res in ipairs(analysis.results) do
       if res.available and res.verdict ~= "drop" then
-        alt = res
+        ctrl = res
         break
       end
     end
   end
-  return plain, shift, alt
+  return plain, shift, ctrl
 end
 
 local function CastText(spell, res)
@@ -72,14 +113,14 @@ local function CastText(spell, res)
 end
 
 function Macros.Body(spell, analysis)
-  local plain, shift, alt = Macros.Choices(spell, analysis)
+  local plain, shift, ctrl = Macros.Choices(spell, analysis)
   if not plain then return nil end
   local clauses = {}
   if shift and shift ~= plain then
     clauses[#clauses + 1] = "[mod:shift] " .. CastText(spell, shift)
   end
-  if alt and alt ~= plain and alt ~= shift then
-    clauses[#clauses + 1] = "[mod:alt] " .. CastText(spell, alt)
+  if ctrl and ctrl ~= plain and ctrl ~= shift then
+    clauses[#clauses + 1] = "[mod:ctrl] " .. CastText(spell, ctrl)
   end
   clauses[#clauses + 1] = CastText(spell, plain)
   local body = "#showtooltip\n/cast " .. table.concat(clauses, "; ")
@@ -87,13 +128,13 @@ function Macros.Body(spell, analysis)
   return body
 end
 
--- "no modifier Rank 7, Shift Rank 10, Alt Rank 1", for chat and the window.
+-- "no modifier Rank 7, Shift Rank 10, Ctrl Rank 1", for chat and the window.
 function Macros.Summary(spell, analysis)
-  local plain, shift, alt = Macros.Choices(spell, analysis)
+  local plain, shift, ctrl = Macros.Choices(spell, analysis)
   if not plain then return nil end
   local parts = { "no modifier " .. ns.RankLabel(plain.rank) }
   if shift and shift ~= plain then parts[#parts + 1] = "Shift " .. ns.RankLabel(shift.rank) end
-  if alt and alt ~= plain and alt ~= shift then parts[#parts + 1] = "Alt " .. ns.RankLabel(alt.rank) end
+  if ctrl and ctrl ~= plain and ctrl ~= shift then parts[#parts + 1] = "Ctrl " .. ns.RankLabel(ctrl.rank) end
   return table.concat(parts, ", ")
 end
 
@@ -107,22 +148,25 @@ local function MacroIndex(name)
   return ok and type(index) == "number" and index or 0
 end
 
--- Editing is allowed out of combat, and not while the macro window is open:
--- an edit there would throw away what you are typing. A skipped update runs
--- when the window closes or combat ends.
-local hookedMacroFrame = false
-local function CanEdit()
-  if InCombatLockdown() then return false end
-  if MacroFrame and MacroFrame.IsVisible and MacroFrame:IsVisible() then
-    if not hookedMacroFrame and MacroFrame.HookScript then
-      hookedMacroFrame = true
+local function MacroWindowOpen()
+  return MacroFrame ~= nil and MacroFrame.IsVisible ~= nil and MacroFrame:IsVisible()
+end
+
+-- Why macros cannot be changed now: "combat", or "window" while the macro
+-- window is open (making, editing or deleting a macro there would lose what
+-- you are typing). Nil when they can. A skipped update runs when the window
+-- closes or combat ends.
+local function Blocked()
+  if InCombatLockdown() then return "combat" end
+  if MacroWindowOpen() then
+    if not watchingMacroWindow and MacroFrame.HookScript then
+      watchingMacroWindow = true
       MacroFrame:HookScript("OnHide", function()
         if pending then Macros.Request() end
       end)
     end
-    return false
+    return "window"
   end
-  return true
 end
 
 local function OwnSpell(key)
@@ -138,15 +182,14 @@ local function MaxCharacterMacros()
 end
 
 -- Rewrites one macro if its ranks changed. Returns "ok", "missing" (the
--- macro was deleted) or "none" (no rank of the spell is known).
-local function UpdateOne(spell)
-  local body = Macros.Body(spell, ns.AnalyzeForPlayer(spell))
+-- macro was deleted) or "none" (no rank of the spell is trained).
+local function UpdateOne(spell, name)
+  local body = Macros.Body(spell, Macros.Analyze(spell))
   if not body then return "none" end
-  local name = Macros.Name(spell)
   local index = MacroIndex(name)
   if index == 0 then return "missing" end
   local ok, _, icon, current = pcall(GetMacroInfo, index)
-  if ok and current and current:gsub("%s+$", "") == body then return "ok" end
+  if ok and type(current) == "string" and Trim(current) == body then return "ok" end
   pcall(EditMacro, index, name, (ok and icon) or ICON, body)
   return "ok"
 end
@@ -155,18 +198,18 @@ function Macros.UpdateAll()
   requested = false
   local char = ns.charDB
   if not char or not ns.HelperOn("macro") or not ns.playerClass then return end
-  if not CanEdit() then
+  if Blocked() then
     pending = true
     return
   end
   pending = false
-  for key in pairs(char.macros) do
+  for key, name in pairs(char.macros) do
     local spell = OwnSpell(key)
-    if spell and UpdateOne(spell) == "missing" then
+    if spell and UpdateOne(spell, name) == "missing" then
       -- You deleted it: do not make it again behind your back.
       char.macros[key] = nil
       ns.Print(("the macro %s was deleted, so it is no longer kept up to date. /dr macro %s makes it again.")
-        :format(Macros.Name(spell), ns.GetSpellName(spell):lower()))
+        :format(name, ns.GetSpellName(spell):lower()))
     end
   end
 end
@@ -179,30 +222,49 @@ function Macros.Request()
 end
 
 function Macros.IsKept(spell)
-  return ns.charDB ~= nil and ns.charDB.macros[spell.key] == true
+  return Kept()[spell.key] ~= nil
+end
+
+function Macros.CountKept()
+  local count = 0
+  for _ in pairs(Kept()) do count = count + 1 end
+  return count
 end
 
 ---------------------------------------------------------------------------
 -- Commands
 ---------------------------------------------------------------------------
 
+local function PrintBlocked(blocked)
+  if blocked == "combat" then
+    ns.Print("macros can only be changed out of combat.")
+  else
+    ns.Print("close the macro window first: changing macros while it is open would lose what you are typing.")
+  end
+end
+
 function Macros.Create(spell)
   if spell.class ~= ns.playerClass then
     ns.Print(("%s is not a spell of your class."):format(ns.GetSpellName(spell)))
     return
   end
-  if InCombatLockdown() then
-    ns.Print("macros can only be made out of combat.")
+  local blocked = Blocked()
+  if blocked then
+    PrintBlocked(blocked)
     return
   end
-  local analysis = ns.AnalyzeForPlayer(spell)
+  local analysis = Macros.Analyze(spell)
   local body = Macros.Body(spell, analysis)
   if not body then
-    ns.Print(("you know no rank of %s yet."):format(ns.GetSpellName(spell)))
+    ns.Print(("you have not trained a rank of %s yet."):format(ns.GetSpellName(spell)))
+    return
+  end
+  local name = Macros.NameFor(spell)
+  if not name then
+    ns.Print(("no free macro name for %s."):format(ns.GetSpellName(spell)))
     return
   end
 
-  local name = Macros.Name(spell)
   local index = MacroIndex(name)
   if index == 0 then
     local okCount, _, perCharacter = pcall(GetNumMacros)
@@ -218,10 +280,10 @@ function Macros.Create(spell)
     end
     index = result
   else
-    UpdateOne(spell)
+    UpdateOne(spell, name)
   end
 
-  ns.charDB.macros[spell.key] = true
+  ns.charDB.macros[spell.key] = name
   if not ns.HelperOn("macro") then
     ns.SetHelper(ns.db.helper == "glow" and "both" or "macro")
     ns.Print("helper: " .. ns.db.helper .. ", so the macro stays up to date.")
@@ -236,13 +298,18 @@ function Macros.Create(spell)
 end
 
 function Macros.Remove(spell)
-  local name = Macros.Name(spell)
-  local kept = Macros.IsKept(spell)
+  local blocked = Blocked()
+  if blocked == "window" then
+    PrintBlocked(blocked)
+    return
+  end
+  local kept = Kept()[spell.key]
+  local name = kept or Macros.Name(spell)
   if ns.charDB then ns.charDB.macros[spell.key] = nil end
   local index = MacroIndex(name)
   if index == 0 then
     ns.Print(kept and ("%s is no longer kept up to date."):format(name) or ("there is no macro %s."):format(name))
-  elseif InCombatLockdown() then
+  elseif blocked == "combat" then
     ns.Print(("%s is no longer kept up to date. Delete it out of combat, or with /macro."):format(name))
   elseif pcall(DeleteMacro, index) then
     ns.Print(("deleted the macro %s."):format(name))
@@ -252,24 +319,28 @@ end
 
 function Macros.List()
   local any = false
-  for key in pairs(ns.charDB and ns.charDB.macros or {}) do
+  for key, name in pairs(Kept()) do
     local spell = OwnSpell(key)
     if spell then
-      if not any then ns.Print("macros kept up to date:") end
+      if not any then
+        ns.Print(ns.HelperOn("macro") and "macros kept up to date:"
+          or "your macros (not updated while macros are off: /dr helper macro or both):")
+      end
       any = true
-      DEFAULT_CHAT_FRAME:AddMessage(("  %s: %s"):format(Macros.Name(spell),
-        Macros.Summary(spell, ns.AnalyzeForPlayer(spell)) or "no rank known yet"))
+      DEFAULT_CHAT_FRAME:AddMessage(("  %s: %s"):format(name,
+        Macros.Summary(spell, Macros.Analyze(spell)) or "no rank trained yet"))
     end
   end
   if not any then ns.Print("no macros yet. /dr macro <spell> makes one, e.g. /dr macro healing wave.") end
 end
 
 function Macros.StatusText()
-  local count = 0
-  for _ in pairs(ns.charDB and ns.charDB.macros or {}) do count = count + 1 end
-  local state = ns.HelperOn("macro") and "on" or "off"
-  return ("Macros: %s. %d kept up to date%s."):format(state, count,
-    pending and ", waiting for the end of combat" or "")
+  local count = Macros.CountKept()
+  if not ns.HelperOn("macro") then
+    return ("Macros: off. %d made, not updated while macros are off."):format(count)
+  end
+  return ("Macros: on. %d kept up to date%s."):format(count,
+    pending and ", an update waits for the end of combat or for the macro window to close" or "")
 end
 
 ---------------------------------------------------------------------------
@@ -280,11 +351,12 @@ ns.OnEvent("PLAYER_LOGIN", Macros.Request)
 ns.OnEvent("PLAYER_REGEN_ENABLED", function()
   if pending then Macros.Request() end
 end)
-for _, event in ipairs({
-  "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT",
-}) do
+for _, event in ipairs({ "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "CHARACTER_POINTS_CHANGED" }) do
   ns.OnEvent(event, Macros.Request)
 end
+ns.OnEvent("SPELL_DATA_LOAD_RESULT", function(_, spellID)
+  if ns.BySpellID[spellID] then Macros.Request() end
+end)
 ns.OnEvent("PLAYER_LEVEL_UP", function()
   C_Timer.After(1.5, Macros.Request) -- after the spellbook catches up
 end)

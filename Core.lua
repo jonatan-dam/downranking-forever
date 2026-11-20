@@ -25,10 +25,25 @@ function ns.HelperOn(kind)
   return mode == kind or mode == "both"
 end
 
-function ns.SetHelper(mode)
-  ns.db.helper = mode
+-- The helpers' files load only after a full client restart: a /reload after
+-- an update can leave them missing.
+function ns.HelpersLoaded()
+  return ns.Glow ~= nil and ns.Macros ~= nil
+end
+
+-- Brings the glow and the macros up to date after a change in settings.
+function ns.RefreshHelpers()
   if ns.Glow then ns.Glow.Invalidate() end
   if ns.Macros then ns.Macros.Request() end
+end
+
+function ns.SetHelper(mode)
+  local macrosWereOn = ns.HelperOn("macro")
+  ns.db.helper = mode
+  ns.RefreshHelpers()
+  if macrosWereOn and not ns.HelperOn("macro") and ns.Macros and ns.Macros.CountKept() > 0 then
+    ns.Print("your DR macros stay on your bars, but are no longer updated while macros are off.")
+  end
   ns.UI.Refresh()
 end
 
@@ -232,22 +247,21 @@ end
 -- Who a heal lands on
 ---------------------------------------------------------------------------
 
--- Newer clients can hide some numbers in combat ("secret values"). A secret,
--- or anything that is not a number, counts as unknown.
+-- Forever runs on an engine that can hide numbers from addons in combat
+-- ("secret values"). Returns the number, or nil and true when it is hidden.
 local function KnownNumber(value)
   if issecretvalue then
     local ok, secret = pcall(issecretvalue, value)
-    if not ok or secret then return nil end
+    if not ok or secret then return nil, true end
   end
   if type(value) == "number" then return value end
 end
 
 local function HealUnit()
   if UnitExists("target") and UnitCanAssist("player", "target") then
+    if UnitIsUnit("target", "player") then return "player" end
     -- Health is exact only for yourself and your group.
-    if UnitIsUnit("target", "player") or UnitInParty("target") or UnitInRaid("target") then
-      return "target"
-    end
+    if UnitInParty("target") or UnitInRaid("target") then return "target" end
     return nil
   end
   -- Without a friendly target, heals go to you when self-cast is on (the default).
@@ -258,17 +272,25 @@ local function HealUnit()
   return "player"
 end
 
--- The unit your heal would land on and how much health it is missing, or
--- nil when that is unknown or nothing is missing.
+-- The unit your heal would land on ("player" or "target") and how much
+-- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
+-- whose health is exact), "hidden" (the game keeps it secret), "dead" or
+-- "full".
 function ns.HealTarget()
-  local ok, unit, missing = pcall(function()
+  local ok, unit, missing, reason = pcall(function()
     local unit = HealUnit()
-    if not unit or UnitIsDeadOrGhost(unit) then return end
-    local health, maxHealth = KnownNumber(UnitHealth(unit)), KnownNumber(UnitHealthMax(unit))
-    if not health or not maxHealth then return end
+    if not unit then return nil, nil, "unknown" end
+    if UnitIsDeadOrGhost(unit) then return nil, nil, "dead" end
+    local health, healthHidden = KnownNumber(UnitHealth(unit))
+    local maxHealth, maxHidden = KnownNumber(UnitHealthMax(unit))
+    if healthHidden or maxHidden then return nil, nil, "hidden" end
+    if not health or not maxHealth then return nil, nil, "unknown" end
     return unit, maxHealth - health
   end)
-  if ok and unit and missing and missing > 0 then return unit, missing end
+  -- An error here comes from a hidden value used in a test.
+  if not ok then return nil, nil, "hidden" end
+  if unit and missing and missing > 0 then return unit, missing end
+  return nil, nil, reason or "full"
 end
 
 -- Refreshes the open window once after a burst of events (spell data
@@ -400,14 +422,20 @@ local function PrintHelp()
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
     "/dr helper [glow||macro||both||off] - one-button helpers: light up the rank to cast, modifier macros, or both (now "
       .. ns.db.helper .. "); without a choice it shows their status",
-    "/dr macro <spell> - make a macro: no modifier casts the best rank for mana, Shift the best per second, Alt a small rank",
+    "/dr macro <spell> - make a macro: no modifier casts the best rank for mana, Shift the best per second, Ctrl a small rank",
     "/dr macro remove <spell> - delete that macro; /dr macro list - the macros kept up to date",
     "/dr probe [spell] - record what the game reports for each rank, to compare with the addon's data",
   }
   for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
 end
 
+local RESTART = "restart the game fully to load the one-button helpers: a /reload does not load new addon files."
+
 function ns.PrintHelperStatus()
+  if not ns.HelpersLoaded() then
+    ns.Print(RESTART)
+    return
+  end
   ns.Print(("helper: %s (/dr helper glow||macro||both||off)"):format(ns.db.helper))
   DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.StatusText())
   DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Macros.StatusText())
@@ -442,6 +470,7 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
     ns.db.rankMode = arg
     ns.Print("ranks counted: " .. (arg == "known" and "from your spellbook" or "every rank up to your level"))
+    ns.RefreshHelpers()
     ns.UI.Refresh()
   elseif cmd == "check" then
     ns.ScanActionBars(nil, true)
@@ -454,6 +483,7 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     ns.Print("numbers " .. (arg == "game"
       and "from the game's own tooltips where it gives them"
       or "estimated from the addon's data"))
+    ns.RefreshHelpers()
     ns.UI.Refresh()
   elseif cmd == "helper" then
     local valid = false
@@ -468,6 +498,8 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     else
       ns.Print("usage: /dr helper glow||macro||both||off (now " .. ns.db.helper .. ")")
     end
+  elseif cmd == "macro" and not ns.HelpersLoaded() then
+    ns.Print(RESTART)
   elseif cmd == "macro" then
     local sub, name = arg:match("^(%S*)%s*(.-)$")
     if arg == "" or arg == "list" then
@@ -522,8 +554,9 @@ local function LoadSettings()
   if type(DownrankForeverCharDB) ~= "table" then DownrankForeverCharDB = {} end
   local char = DownrankForeverCharDB
   if type(char.macros) ~= "table" then char.macros = {} end
+  -- [spell key] = the macro's name
   for key, value in pairs(char.macros) do
-    if type(key) ~= "string" or value ~= true then char.macros[key] = nil end
+    if type(key) ~= "string" or type(value) ~= "string" or value == "" then char.macros[key] = nil end
   end
   ns.charDB = char
 end
@@ -543,7 +576,10 @@ end
 -- Other files react to events through this frame:
 --   ns.OnEvent(event, handler)          handler(event, ...)
 --   ns.OnEvent(event, handler, "unit")  only for those units (up to two)
--- Core's own handling below runs first.
+-- Core's own handling below runs first. The first call for an event decides
+-- its units; later calls share that registration, so a handler for a unit
+-- event should still check the unit it gets. Each handler runs on its own:
+-- an error in one is reported once and does not stop the others.
 local handlers = {}
 function ns.OnEvent(event, handler, ...)
   if not handlers[event] then
@@ -560,9 +596,21 @@ local SPELLBOOK_EVENTS = {
   LEARNED_SPELL_IN_SKILL_LINE = true,
 }
 
-events:RegisterEvent("ADDON_LOADED")
-events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(_, event, ...)
+-- Errors go to the game's error handler, once per message.
+local reported = {}
+local function ReportError(err)
+  local message = tostring(err)
+  if reported[message] then return end
+  reported[message] = true
+  local handler = geterrorhandler and geterrorhandler()
+  if handler then
+    pcall(handler, message)
+  else
+    ns.Print("error, please report it: " .. message)
+  end
+end
+
+local function CoreHandle(event, ...)
   local arg1 = ...
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
@@ -602,9 +650,18 @@ events:SetScript("OnEvent", function(_, event, ...)
     ns.RefreshKnown()
     ns.RequestRefresh()
   end
+end
 
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:SetScript("OnEvent", function(_, event, ...)
+  local ok, err = pcall(CoreHandle, event, ...)
+  if not ok then ReportError(err) end
   local list = handlers[event]
   if list then
-    for _, handler in ipairs(list) do handler(event, ...) end
+    for _, handler in ipairs(list) do
+      ok, err = pcall(handler, event, ...)
+      if not ok then ReportError(err) end
+    end
   end
 end)

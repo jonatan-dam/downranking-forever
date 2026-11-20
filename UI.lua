@@ -395,7 +395,7 @@ local function CreateMainFrame()
     GameTooltip:AddLine("One button for this spell")
     GameTooltip:AddLine("No modifier: the best rank for mana", 1, 1, 1)
     GameTooltip:AddLine("Shift: the best rank per second", 1, 1, 1)
-    GameTooltip:AddLine("Alt: a small rank (heals) or rank 1 (damage)", 1, 1, 1)
+    GameTooltip:AddLine("Ctrl: a small rank (heals) or rank 1 (damage)", 1, 1, 1)
     GameTooltip:AddLine("Kept up to date as you level and change gear.", 0.6, 0.6, 0.6, true)
     GameTooltip:Show()
   end)
@@ -527,18 +527,27 @@ function UI.Refresh()
   end
   frame.summary:SetText(Summary(spell, analysis))
 
-  -- The macro for this spell, from your character as you are now.
+  -- The macro for this spell, from your trained ranks as they are now.
+  -- Missing until a full restart loads the helpers' files.
+  local macros = ns.Macros
+  frame.macroButton:SetShown(macros ~= nil)
+  frame.macroText:SetShown(macros ~= nil)
+  if not macros then return end
   local own = spell.class == ns.playerClass
-  local kept = own and ns.Macros.IsKept(spell)
+  local kept = own and macros.IsKept(spell)
   frame.macroButton:SetEnabled(own)
   frame.macroButton:SetText(kept and "Update macro" or "Make macro")
-  if own then
-    local summary = ns.Macros.Summary(spell, ns.AnalyzeForPlayer(spell))
-    frame.macroText:SetText(summary
-      and ((kept and "Your macro casts: " or "A macro would cast: ") .. summary)
-      or "No rank of this spell known yet")
-  else
+  if not own then
     frame.macroText:SetText("Macros are for your own class's spells")
+    return
+  end
+  local summary = macros.Summary(spell, macros.Analyze(spell))
+  if not summary then
+    frame.macroText:SetText("No rank of this spell trained yet")
+  elseif kept and not ns.HelperOn("macro") then
+    frame.macroText:SetText("Your macro is not updated while macros are off")
+  else
+    frame.macroText:SetText((kept and "Your macro casts: " or "A macro would cast: ") .. summary)
   end
 end
 

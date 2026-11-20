@@ -225,6 +225,9 @@ C_SpellBook = {
 function GetBuildInfo() return "1.60.1", "70959", "Nov 1 2026", 16001 end
 function GetLocale() return "enUS" end
 function date() return "2026-11-20 12:00" end
+-- A clock the tests move by hand.
+local clock = { now = 0 }
+function GetTime() return clock.now end
 -- Timers run at once, unless a test queues them to check what waits.
 local timers = { queue = false }
 C_Timer = {
@@ -686,9 +689,9 @@ output = {}
 SlashCmdList.DOWNRANKFOREVER("macro healing wave")
 local function hwMacro() return macros[GetMacroIndexByName("DR Healing Wave")] end
 check(hwMacro() and hwMacro().body
-  == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:alt] Healing Wave(Rank 1); Healing Wave(Rank 3)",
+  == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:ctrl] Healing Wave(Rank 1); Healing Wave(Rank 3)",
   "macro text, got " .. tostring(hwMacro() and hwMacro().body))
-check(ns.charDB.macros["healing-wave"] == true, "the macro is kept up to date")
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "the macro is kept up to date under its name")
 check(ns.db.helper == "both", "making a macro turns the macro helper on next to the glow")
 check(logged("pickup macro"), "the new macro goes on the cursor")
 
@@ -697,7 +700,7 @@ level, knownIDs[hw6.id] = 32, true
 world.combat = true
 eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
 check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 5%)"), "no edit in combat")
-check(ns.Macros.StatusText():find("waiting for the end of combat"), "status says the update waits")
+check(ns.Macros.StatusText():find("an update waits for the end of combat"), "status says the update waits")
 world.combat = false
 eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
 check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 6%)"),
@@ -723,7 +726,7 @@ SlashCmdList.DOWNRANKFOREVER("macro healing wave")
 check(GetMacroIndexByName("DR Healing Wave") > 0, "made again on request")
 output = {}
 SlashCmdList.DOWNRANKFOREVER("macro list")
-check(logged("DR Healing Wave: no modifier Rank 3, Shift Rank 5, Alt Rank 1"), "/dr macro list")
+check(logged("DR Healing Wave: no modifier Rank 3, Shift Rank 5, Ctrl Rank 1"), "/dr macro list")
 SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
 check(GetMacroIndexByName("DR Healing Wave") == 0 and ns.charDB.macros["healing-wave"] == nil,
   "/dr macro remove deletes it")
@@ -737,10 +740,119 @@ output = {}
 SlashCmdList.DOWNRANKFOREVER("macro flash heal")
 check(logged("not a spell of your class") and #macros == 0, "no macro for another class's spell")
 
+-- Health events reach the glow, for you and your target only.
+world.health = 740
+ns.Glow.Request()
+check(litButtons() == "2", "lit before the health events")
+world.health = 100
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "raid5")
+check(litButtons() == "2", "another unit's health event is ignored")
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+check(litButtons() == "3", "the target's health event updates the glow, got " .. litButtons())
+
+-- The analysis cache: a talent the addon was not told about counts after 5 seconds.
+clock.now = 100
+world.health = 700 -- missing 300: rank 3 heals at least 261, rank 5 at least 499
+ns.Glow.Invalidate()
+check(litButtons() == "3", "300 missing: rank 5, got " .. litButtons())
+probe.talent = 1.2 -- rank 3 now heals at least 313
+ns.Glow.Request()
+check(litButtons() == "3", "within 5 seconds the cached amounts stay")
+clock.now = 106
+ns.Glow.Request()
+check(litButtons() == "2", "after 5 seconds the new amounts count: rank 3, got " .. litButtons())
+probe.talent, world.health = 1, 740
+ns.Glow.Invalidate()
+
+-- An error while working out the glow is reported once and turns it off.
+local realAnalyze = ns.AnalyzeForPlayer
+ns.AnalyzeForPlayer = function() error("test failure") end
+output = {}
+ns.Glow.Invalidate()
+ns.Glow.Invalidate()
+local glowErrors = 0
+for _, text in ipairs(output) do
+  if text:find("glow error") then glowErrors = glowErrors + 1 end
+end
+check(glowErrors == 1 and litButtons() == "", "a glow error is reported once and clears the glow, got "
+  .. glowErrors .. " reports")
+ns.AnalyzeForPlayer = realAnalyze
+ns.Glow.Invalidate()
+check(litButtons() == "2", "the glow recovers")
+
+-- One failing event handler does not stop the next one.
+local handlerErrors = {}
+geterrorhandler = function()
+  return function(message) handlerErrors[#handlerErrors + 1] = message end
+end
+local secondRan = 0
+ns.OnEvent("DRF_TEST_EVENT", function() error("first handler fails") end)
+ns.OnEvent("DRF_TEST_EVENT", function() secondRan = secondRan + 1 end)
+eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
+eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
+check(secondRan == 2 and #handlerErrors == 1 and handlerErrors[1]:find("first handler fails"),
+  "a failing handler is reported once and the next handler still runs")
+geterrorhandler = nil
+
+-- Macros name trained ranks only, even when /dr mode counts every rank up to your level.
+SlashCmdList.DOWNRANKFOREVER("mode level")
+level = 32 -- rank 6 is learnable at 32 but not trained
+ns.RefreshKnown()
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(hwMacro() and not hwMacro().body:find("Rank 6"),
+  "a macro never names an untrained rank, got " .. tostring(hwMacro() and hwMacro().body))
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+SlashCmdList.DOWNRANKFOREVER("mode known")
+level = 30
+ns.RefreshKnown()
+
+-- Nothing changes while the macro window is open.
+MacroFrame = NewObject("Frame", "MacroFrame")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(#macros == 0 and logged("close the macro window first"), "no macro made while the macro window is open")
+MacroFrame:Hide()
+MacroFrame = nil
+
+-- Full character macro slots.
+for i = 1, 18 do macros[i] = { name = "M" .. i, icon = 1, body = "" } end
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(logged("character macros are full %(18 of 18%)") and GetMacroIndexByName("DR Healing Wave") == 0,
+  "full macro slots are reported")
+for i = #macros, 1, -1 do macros[i] = nil end
+
+-- Names cut to 16 bytes stay whole characters, without a trailing space, and do not clash.
+local function fakeSpell(key, name) return { key = key, name = name, kind = "heal", ranks = { { id = 999900 } } } end
+local pain, death = fakeSpell("swp", "Слово Тьмы: Боль"), fakeSpell("swd", "Слово Тьмы: Смерть")
+check(ns.Macros.Name(pain) == "DR Слово Т" and ns.Macros.Name(death) == "DR Слово Т", "both cut to the same name")
+ns.charDB.macros.swp = ns.Macros.NameFor(pain)
+local deathName = ns.Macros.NameFor(death)
+check(deathName == "DR Слово2", "a clash gets a digit, got " .. tostring(deathName))
+ns.charDB.macros.swp = nil
+check(ns.Macros.Name(fakeSpell("hf", "Святой огонь")) == "DR Святой", "no trailing space")
+
+-- Macro text over the game's 255 characters falls back to the best rank alone.
+local long = fakeSpell("long", string.rep("Heal ", 30))
+local function fakeRes(n, verdict) return { rank = { rank = n, spell = long }, available = true, verdict = verdict } end
+local longBest, longFast = fakeRes(2, "best"), fakeRes(3, "fastest")
+local longBody = ns.Macros.Body(long, { best = longBest, fastest = longFast, results = { fakeRes(1, "keep"), longBest, longFast } })
+check(#longBody <= 255 and not longBody:find("mod:") and longBody:find("%(Rank 2%)$"),
+  "long macro text keeps only the best rank")
+
+-- Turning macros off says the kept ones stop updating.
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(logged("no longer updated while macros are off"), "turning macros off says the macros stop updating")
+check(ns.Macros.StatusText():find("not updated while macros are off"), "status says so too")
+SlashCmdList.DOWNRANKFOREVER("helper both")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+
 -- The window: helper dropdown and macro button.
 SlashCmdList.DOWNRANKFOREVER("healing wave")
 check(frame:IsShown(), "window open on Healing Wave")
-check(frame.macroText.text == "A macro would cast: no modifier Rank 3, Shift Rank 5, Alt Rank 1",
+check(frame.macroText.text == "A macro would cast: no modifier Rank 3, Shift Rank 5, Ctrl Rank 1",
   "the window says what a macro would cast, got " .. tostring(frame.macroText.text))
 frame.macroButton:Fire("OnClick")
 check(GetMacroIndexByName("DR Healing Wave") > 0 and frame.macroButton.text == "Update macro"
@@ -757,6 +869,19 @@ SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
 SlashCmdList.DOWNRANKFOREVER("helper glow")
 SlashCmdList.DOWNRANKFOREVER("") -- close the window
 world.health = 740
+
+-- After a /reload without a restart the new helper files are missing.
+local savedMacros = ns.Macros
+ns.Macros = nil
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro list")
+check(logged("restart the game fully"), "without the helper files, /dr macro asks for a restart")
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("restart the game fully"), "and /dr helper too")
+SlashCmdList.DOWNRANKFOREVER("healing wave")
+check(not frame.macroButton:IsShown(), "the macro button hides without the helper files")
+SlashCmdList.DOWNRANKFOREVER("") -- close the window
+ns.Macros = savedMacros
 
 -- Probe: every Shaman rank, compared with the model.
 level = 30

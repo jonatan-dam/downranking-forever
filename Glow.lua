@@ -25,6 +25,8 @@ local lit = {}      -- [button] = true while lit
 local cache, cacheTime = {}, nil
 local pending = false
 local lastCounts = { heals = 0, lit = 0 }
+local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
+local reportedError = false
 
 ---------------------------------------------------------------------------
 -- Buttons
@@ -161,7 +163,7 @@ function Glow.Pick(analysis, ranks, missing)
   local pick, biggest
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
-    if res and res.instantLow then
+    if res and res.available and res.instantLow then
       local cover = ns.CoverAmount(res)
       if cover >= missing and (not pick or res.mana < pick.mana
           or (res.mana == pick.mana and rank.rank < pick.rank.rank)) then
@@ -173,15 +175,15 @@ function Glow.Pick(analysis, ranks, missing)
   return pick or biggest
 end
 
-function Glow.Update()
-  pending = false
+local function UpdateNow()
   if not ns.db or not ns.HelperOn("glow") or not ns.playerClass then
     ClearAll()
     return
   end
 
   local heals, count = HealsOnBars()
-  local _, missing = ns.HealTarget()
+  local _, missing, reason = ns.HealTarget()
+  lastReason = reason
   local want = {}
   if missing then
     for spell, ranks in pairs(heals) do
@@ -208,6 +210,20 @@ function Glow.Update()
   lastCounts.heals, lastCounts.lit = count, litCount
 end
 
+-- Runs often in combat, so an error is reported once and turns the glow off
+-- instead of repeating with every health change.
+function Glow.Update()
+  pending = false
+  local ok, err = pcall(UpdateNow)
+  if not ok then
+    pcall(ClearAll)
+    if not reportedError then
+      reportedError = true
+      ns.Print("glow error, please report it: " .. tostring(err))
+    end
+  end
+end
+
 -- Updates once after a burst of events (health changes many times a second).
 function Glow.Request()
   if pending then return end
@@ -220,6 +236,11 @@ function Glow.Invalidate()
   Glow.Request()
 end
 
+-- The next update works the ranks out again (for buffs, which change often).
+function Glow.MarkStale()
+  cacheTime = nil
+end
+
 -- Whether a button is lit now (used by the tests).
 function Glow.IsLit(button)
   return lit[button] == true
@@ -227,8 +248,12 @@ end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
-  return ("Glow: %s. %d default action buttons found, %d heal ranks on them, %d lit now."):format(
+  local text = ("Glow: %s. %d default action buttons found, %d heal ranks on them, %d lit now."):format(
     state, #buttons, lastCounts.heals, lastCounts.lit)
+  if lastReason == "hidden" then
+    text = text .. " The game hides that health from addons right now, so nothing can be lit."
+  end
+  return text
 end
 
 ---------------------------------------------------------------------------
@@ -250,15 +275,30 @@ for _, event in ipairs({
 }) do
   ns.OnEvent(event, Glow.Request)
 end
-ns.OnEvent("UNIT_HEALTH", Glow.Request, "target", "player")
-ns.OnEvent("UNIT_MAXHEALTH", Glow.Request, "target", "player")
+-- Health of you and your target. On clients that send unit events for every
+-- unit, the rest are ignored.
+local function OnHealth(_, unit)
+  if unit == "target" or unit == "player" then Glow.Request() end
+end
+ns.OnEvent("UNIT_HEALTH", OnHealth, "target", "player")
+ns.OnEvent("UNIT_MAXHEALTH", OnHealth, "target", "player")
 
 -- What a rank heals for changes with these.
-for _, event in ipairs({
-  "SPELLS_CHANGED", "PLAYER_EQUIPMENT_CHANGED", "CHARACTER_POINTS_CHANGED", "SPELL_DATA_LOAD_RESULT",
-}) do
-  ns.OnEvent(event, Glow.Invalidate)
+ns.OnEvent("SPELLS_CHANGED", Glow.Invalidate)
+ns.OnEvent("SPELL_DATA_LOAD_RESULT", function(_, spellID)
+  if ns.BySpellID[spellID] then Glow.Invalidate() end
+end)
+-- Spell power and descriptions follow gear and talents a moment later.
+local function SoonInvalidate()
+  C_Timer.After(0.3, Glow.Invalidate)
 end
+ns.OnEvent("PLAYER_EQUIPMENT_CHANGED", SoonInvalidate)
+ns.OnEvent("CHARACTER_POINTS_CHANGED", SoonInvalidate)
 ns.OnEvent("PLAYER_LEVEL_UP", function()
   C_Timer.After(1.5, Glow.Invalidate) -- after the spellbook catches up
 end)
+-- Buffs change spell power often: work the ranks out again at the next update.
+ns.OnEvent("UNIT_AURA", function(_, unit)
+  if unit == "player" then Glow.MarkStale() end
+end, "player")
+ns.OnEvent("PLAYER_DAMAGE_DONE_MODS", Glow.MarkStale)
