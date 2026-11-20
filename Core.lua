@@ -222,12 +222,17 @@ end
 -- Action bar check
 ---------------------------------------------------------------------------
 
+-- Guarded: clients differ in how many action slots they have.
 local function ActionSpellID(slot)
-  local actionType, id, subType = GetActionInfo(slot)
+  local ok, actionType, id, subType = pcall(GetActionInfo, slot)
+  if not ok then return end
   if actionType == "spell" then return id end
   if actionType == "macro" then
     if subType == "spell" then return id end
-    if GetMacroSpell then return GetMacroSpell(id) end
+    if GetMacroSpell then
+      local found, spellID = pcall(GetMacroSpell, id)
+      if found then return spellID end
+    end
   end
 end
 

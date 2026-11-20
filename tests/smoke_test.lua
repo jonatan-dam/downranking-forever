@@ -217,6 +217,7 @@ TooltipDataProcessor = {
 
 local actions = {}
 function GetActionInfo(slot)
+  if slot > 120 then error("invalid action slot") end -- a client with 120 slots
   local a = actions[slot]
   if a then return a[1], a[2], a[3] end
 end
@@ -608,6 +609,17 @@ rs, rv = probeReal("regrowth")
 check(rs.nomatch == 0 and rs.penaltyMissing == 0, "real Regrowth: no contradiction, got " .. rv)
 rs, rv = probeReal("tranquility")
 check(rs.nomatch == 0, "real Tranquility: ticks read from 'every 2 sec', got " .. rv)
+
+-- A rank the probe cannot measure is reported, not dropped: its chat line
+-- needs every field as text, since Lua 5.1's %s rejects nil.
+local savedHealing = GetSpellBonusHealing
+GetSpellBonusHealing = function() error("no spell power yet") end
+output = {}
+SlashCmdList.DOWNRANKFOREVER("probe healing wave")
+check(logged("Rank 1 .*probe error: .*no spell power yet") and logged("model error, base error"),
+  "a probe error is printed for its rank")
+check(logged("type /reload to save"), "a probe with errors still finishes")
+GetSpellBonusHealing = savedHealing
 
 -- Channels: some texts show one tick, others the total (vanilla wording).
 local function readValue(class, key, rankNo, lvl, power, template)

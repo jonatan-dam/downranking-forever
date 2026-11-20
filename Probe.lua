@@ -301,12 +301,14 @@ end
 
 local function PrintRank(e)
   local color = (e.verdict == "full" and "40ff40") or (e.verdict == "nomatch" and "ff4040") or "ffd100"
-  DEFAULT_CHAT_FRAME:AddMessage(("  Rank %d %s: %s"):format(e.rank, ns.Color(color, "[" .. e.verdict .. "]"),
-    e.desc and e.desc ~= "" and e.desc or "(no description)"))
+  local text = e.error and ("(probe error: " .. e.error .. ")")
+    or (type(e.desc) == "string" and e.desc ~= "" and e.desc) or "(no description)"
+  DEFAULT_CHAT_FRAME:AddMessage(("  Rank %d %s: %s"):format(e.rank, ns.Color(color, "[" .. e.verdict .. "]"), text))
+  -- tostring: Lua 5.1's %s does not accept nil.
   DEFAULT_CHAT_FRAME:AddMessage(ns.Color("9d9d9d", ("    %s | model %s, base %s | mana %s (data %d) | cast %s ms (data %d) | learned %s (data %d)"):format(
     ShareText(e),
-    e.model,
-    e.modelBase,
+    tostring(e.model),
+    tostring(e.modelBase),
     tostring(e.mana), e.manaData,
     tostring(e.castMs), e.castData,
     tostring(e.learned), e.levelData)))
@@ -351,7 +353,8 @@ local function BuildReport(ranks, level, api)
     local ok, entry = pcall(ProbeRank, api, rank, level)
     if not ok then
       entry = { spell = rank.spell.key, rank = rank.rank, id = rank.id, verdict = "nomatch",
-        share = 1, manaData = rank.mana, castData = ns.Round(rank.cast * 1000), levelData = rank.level, error = tostring(entry) }
+        share = 1, manaData = rank.mana, castData = ns.Round(rank.cast * 1000), levelData = rank.level,
+        model = "error", modelBase = "error", error = tostring(entry) }
     end
     entries[#entries + 1] = entry
   end
@@ -439,25 +442,25 @@ function ns.RunProbe(spellName)
       if (entry.power or 0) > power then power = entry.power end
     end
     if power < 50 then
-      ns.Print(("your spell power for these spells is %d, so the versions differ by only a point or two. Wear spell power gear for a clearer test."):format(power))
+      ns.Print(("your spell power for these spells is %d, so the versions differ by only a point or two. Wear spell power gear for a clearer test."):format(ns.Round(power)))
     end
     ns.Print("type /reload to save the full report to SavedVariables\\DownrankForever.lua.")
   end
 
   -- Descriptions and costs are only filled in once the client has the spell data.
+  -- Loaded can run inside the pcall below when the data is cached, so the
+  -- report is built a frame later, where an error in it shows.
   local pending = #ranks
   local function Loaded()
     pending = pending - 1
-    if pending == 0 then Finish() end
+    if pending == 0 then C_Timer.After(0, Finish) end
   end
   ns.Print(("probing %d ranks..."):format(#ranks))
   if type(Spell) == "table" and Spell.CreateFromSpellID then
     for _, rank in ipairs(ranks) do
-      local queued = pcall(function()
-        local spell = Spell:CreateFromSpellID(rank.id)
-        if spell:IsSpellEmpty() then return error("no such spell") end
-        spell:ContinueOnSpellLoad(Loaded)
-      end)
+      local ok, spell = pcall(Spell.CreateFromSpellID, Spell, rank.id)
+      local queued = ok and type(spell) == "table" and not Try(spell.IsSpellEmpty, spell)
+        and pcall(spell.ContinueOnSpellLoad, spell, Loaded)
       if not queued then Loaded() end
     end
   else
