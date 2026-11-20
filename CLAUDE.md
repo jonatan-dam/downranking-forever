@@ -44,7 +44,9 @@ npm run gen
 
 ## Layout
 
-- The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
+- The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Glow.lua`, `Macros.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
+- Files after `Core.lua` react to events through `ns.OnEvent(event, handler[, unit, unit])`, not frames of their own. Core's own handling runs first.
+- `Glow.lua` lights the action button holding the rank to cast; `Macros.lua` keeps `DR <spell>` macros up to date. The game does not let addons choose what to cast, so these only inform or prepare: never call cast functions.
 - `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
 - `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.
 - `Data.lua` is generated. Never edit it by hand: change `tools/spells.json` or the generator instead.
@@ -53,7 +55,8 @@ npm run gen
 
 ## Code rules
 
-- Every addon file starts with `local _, ns = ...`. The only globals are `DownrankForeverDB`, `DownrankForeverFrame`, `SLASH_DOWNRANKFOREVER1/2` and the `SlashCmdList` entry.
+- Every addon file starts with `local _, ns = ...`. The only globals are `DownrankForeverDB` (account settings), `DownrankForeverCharDB` (per character: kept macros), `DownrankForeverFrame`, `SLASH_DOWNRANKFOREVER1/2` and the `SlashCmdList` entry.
+- Macros are edited only out of combat and not while `MacroFrame` is open. Overlays on action buttons are made out of combat; in combat they are only shown and hidden.
 - WoW runs Lua 5.1 and the tests run Lua 5.3 (fengari), so use the common subset. No `goto`, `//`, bit operators or `utf8`. `%d` only with whole numbers: use `ns.Round` or `math.floor`.
 - Guard anything the client might lack: nil checks, `pcall` around optional API calls, `SafeRegister` for events that may not exist.
 - Nothing that touches action bars or secure frames in combat (`InCombatLockdown()`).
@@ -70,6 +73,9 @@ npm run gen
 - The spellbook reports lower ranks as known.
 - Spell descriptions include your spell power and the old-rank penalty, rounded down. Numbers of 1,000 and up print as `1,075`.
 - `C_Spell.GetSpellInfo(id).castTime` includes haste, and is 0 for channels.
+- Health: Forever uses `UNIT_HEALTH` and `UNIT_MAXHEALTH`, not `UNIT_HEALTH_FREQUENT`. Forever has the secret-value API (`issecretvalue`, `C_Secrets`), so read health through `ns.HealTarget()`, which treats secret numbers as unknown.
+- Macros: `CreateMacro(name, iconFileID, body, perCharacter)`, `EditMacro(index, name, icon, body)`, and `GetMacroIndexByName` returning 0 when missing, are used by a Forever-compatible addon (SilverDragon). Text is limited to 255 characters and names to 16.
+- Not yet confirmed in game: the default action button frames (`ActionButton1`…, `MultiBar*Button1`…) and their `.action` slot, and `GetActionInfo` on macro slots. `/dr helper` reports how many buttons it found.
 - The penalty rule (full bonus for 17 levels after learning, then −5% a level) matched every rank measured so far. A real test needs 50+ spell power.
 - `/dr probe` saves its report to `WTF\Account\<account>\SavedVariables\DownrankForever.lua`. The account folder name is private: never print it or send it anywhere.
 - Before using an API not listed here, ask `forever-api-scout`. The installed addons at `..._forever_\Interface\AddOns` (Questie, WhatsTraining, Auctionator, AtlasLootClassic) are the best evidence.
