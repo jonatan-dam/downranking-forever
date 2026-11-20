@@ -13,14 +13,15 @@ local _, ns = ...
 -- Reading descriptions
 ---------------------------------------------------------------------------
 
--- All numbers in a text, in order ("1,234" and "1.5" included).
+-- All numbers in a text, in order ("1,234" and "1.5" included). Percentages
+-- ("slowing by 50%") are never an amount and are left out.
 function ns.ParseNumbers(text)
   local list = {}
   if type(text) ~= "string" then return list end
   text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
   text = text:gsub("(%d)[,%.](%d%d%d)%f[%D]", "%1%2")
-  for n in text:gmatch("%d+%.?%d*") do
-    list[#list + 1] = tonumber(n)
+  for n, after in text:gmatch("(%d+%.?%d*)(%s*%%?)") do
+    if after:sub(-1) ~= "%" then list[#list + 1] = tonumber(n) end
   end
   return list
 end
@@ -50,27 +51,27 @@ function ns.FindGameValue(numbers, used, part, channel)
     return { kind = "range", value = (low + high) / 2, low = low, high = high }
   end
 
-  -- Each reading is how many ticks one shown number stands for. The best
-  -- match is the number closest to its target, relative to its tolerance.
+  -- Each reading is how many ticks one shown number stands for. A channel's
+  -- total is tried first: one tick's smaller target is easily matched by a
+  -- duration ("over 15 sec"), while nothing else in a text is near the total.
   local ticks = (part.type == "periodic" and channel) and (part.ticks or 1) or 1
-  local readings = ticks > 1 and { ticks, 1 } or { 1 }
-  local bestScore, bestTicks
+  local readings = ticks > 1 and { 1, ticks } or { 1 }
   for _, perNumber in ipairs(readings) do
     local target = part.amount / perNumber
-    local tolerance = math.max(3, target * 0.3)
     for i, n in ipairs(numbers) do
       if not used[i] then
-        local score = math.abs(n - target) / tolerance
-        if score <= 1 and (not bestScore or score < bestScore) then
-          best, bestScore, bestIndex, bestTicks = n, score, i, perNumber
-        end
+        local diff = math.abs(n - target)
+        if not bestDiff or diff < bestDiff then best, bestDiff, bestIndex = n, diff, i end
       end
     end
+    if best and bestDiff <= math.max(3, target * 0.3) then
+      used[bestIndex] = true
+      local value = best * perNumber
+      return { kind = "single", shown = best, ticks = perNumber, value = value, low = value, high = value }
+    end
+    best, bestDiff, bestIndex = nil, nil, nil
   end
-  if not best then return nil end
-  used[bestIndex] = true
-  local value = best * bestTicks
-  return { kind = "single", shown = best, ticks = bestTicks, value = value, low = value, high = value }
+  return nil
 end
 
 -- Finds every effect of a rank in a description. Direct effects go first so a
@@ -140,14 +141,16 @@ end
 -- Evaluating a rank with the game's numbers
 ---------------------------------------------------------------------------
 
--- Same result as ns.EvaluateRank, with the game's mana cost and cast time, and
--- the game's amount when it can read the description (source = "game"). When
--- it cannot, the amount is the data's (source = "data"); ns.AnalyzeSpell then
--- scales it to match the ranks the game did describe.
+-- Same result as ns.EvaluateRank, with the game's mana cost and cast time
+-- when it gives them (gameMana = true for the cost), and the game's amount
+-- when it can read the description (source = "game"). When it cannot, the
+-- amount is the data's (source = "data"); ns.AnalyzeSpell then scales it to
+-- match the ranks the game did describe.
 function ns.EvaluateLive(rank, level, power)
   local model = ns.EvaluateRank(rank, level, power)
   local mana = ns.GameManaCost(rank.id)
-  if not mana or mana <= 0 then mana = rank.mana end
+  local gameMana = mana ~= nil and mana > 0
+  if not gameMana then mana = rank.mana end
   local cast = rank.cast
   local castMs = ns.GameCastTime(rank.id)
   if castMs and castMs > 0 and not rank.channel then cast = castMs / 1000 end
@@ -156,6 +159,7 @@ function ns.EvaluateLive(rank, level, power)
   local text = ns.GameDescription(rank.id)
   local found = text and ns.ReadDescription(text, rank, model)
   if not found then
+    model.gameMana = gameMana
     model.mana, model.cast, model.busy = mana, cast, busy
     model.perMana = mana > 0 and model.total / mana or 0
     model.perSecond = busy > 0 and model.total / busy or model.total
@@ -188,6 +192,7 @@ function ns.EvaluateLive(rank, level, power)
     low = low,
     high = high,
     instantLow = instantLow,
+    gameMana = gameMana,
     mana = mana,
     cast = cast,
     busy = busy,

@@ -448,8 +448,9 @@ function ns.RunProbe(spellName)
   end
 
   -- Descriptions and costs are only filled in once the client has the spell data.
-  -- Loaded can run inside the pcall below when the data is cached, so the
-  -- report is built a frame later, where an error in it shows.
+  -- Loaded can run inside the pcall below when the data is cached. The report
+  -- is then built after the loop, or a frame later, never inside that pcall,
+  -- so an error in it shows.
   local pending = #ranks
   local function Loaded()
     pending = pending - 1

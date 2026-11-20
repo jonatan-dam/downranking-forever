@@ -47,7 +47,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 
 ## How it calculates
 
-**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game. The tooltip says when its advice leans on such an estimate.
+**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game when it gives them. The tooltip says when its advice leans on such an estimate.
 
 **Planning.** For another level or spell power, and for other classes, the addon estimates each rank from the data. For a rank learned at level `T`, at your level `L`:
 
@@ -72,7 +72,7 @@ Crits raise every rank by the same share, so they do not change which rank is be
 
 - The 5%-per-level rule is not official. It was measured on heals in the beta up to level 30. Above 30, and for damage spells, it is the guide's assumption. It only affects the planning view and the "keeps X% of its bonus" line. Amounts for your own ranks come from the game.
 - The beta measurements stray from the rule for a few rank 1 spells. Healing Touch 1 and Holy Light 1 behave as if learned at level 0, and Healing Wave 1 fades a bit faster. The planner uses the rule, like the site.
-- The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth, Riptide) does not count toward it; a pure heal over time (Renew, Rejuvenation) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
+- The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 
 ## Development

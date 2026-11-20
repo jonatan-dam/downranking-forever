@@ -68,6 +68,12 @@ end
 function Mock:GetText() return self.text end
 function Mock:HasFocus() return false end
 function Mock:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
+local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
+  BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
+function Mock:SetPoint(point, relativeTo, relativePoint)
+  assert(ANCHORS[point], "SetPoint: unknown anchor " .. tostring(point))
+  if type(relativePoint) == "string" then assert(ANCHORS[relativePoint], "SetPoint: unknown anchor " .. relativePoint) end
+end
 function Mock:CreateFontString() return NewObject("FontString") end
 function Mock:CreateTexture() return NewObject("Texture") end
 function Mock:RegisterEvent(event)
@@ -162,6 +168,11 @@ C_Spell = {
   RequestLoadSpellData = function(id) log("load " .. id) end,
   GetSpellDescription = function(id)
     local rank = ns.BySpellID[id]
+    if rank and rank.spell.key == "regrowth" then -- a direct heal with a heal over time
+      local res = ns.EvaluateRank(rank, level, 200)
+      return ("Heals a friendly target for %d to %d and another %d over 21 sec."):format(
+        math.floor(res.parts[1].low), math.floor(res.parts[1].high), math.floor(res.parts[2].amount))
+    end
     if not rank or rank.spell.key ~= "healing-wave" or probe.unloaded[id] then return "" end
     local res = ns.EvaluateRank(rank, level, 200, (probe.rank1NoPenalty and rank.rank == 1) and 1 or nil)
     return ("Heals a friendly target for %d to %d."):format(
@@ -169,6 +180,7 @@ C_Spell = {
   end,
   GetSpellPowerCost = function(id)
     local rank = ns.BySpellID[id]
+    if probe.unloaded[id] and probe.noCostUnloaded then return {} end
     local scale = (rank and rank.spell.key == "healing-wave") and probe.manaScale or 1
     return rank and { { type = 0, name = "MANA", cost = math.floor(rank.mana * scale) } } or {}
   end,
@@ -205,7 +217,20 @@ C_SpellBook = {
 function GetBuildInfo() return "1.60.1", "70959", "Nov 1 2026", 16001 end
 function GetLocale() return "enUS" end
 function date() return "2026-11-20 12:00" end
-C_Timer = { After = function(_, fn) fn() end }
+-- Timers run at once, unless a test queues them to check what waits.
+local timers = { queue = false }
+C_Timer = {
+  After = function(_, fn)
+    if timers.queue then timers[#timers + 1] = fn else fn() end
+  end,
+}
+local function flushTimers()
+  timers.queue = false
+  local pending = {}
+  for i = 1, #timers do pending[i], timers[i] = timers[i], nil end
+  for _, fn in ipairs(pending) do fn() end
+  return #pending
+end
 
 local tooltipCallback
 TooltipDataProcessor = {
@@ -350,10 +375,23 @@ print("--- tooltip, Lightning Bolt rank 1 ---\n" .. tip)
 check(tip:find("150 Nature damage") and tip:find("DPS"), "damage tooltip uses Nature damage power and DPS")
 GameTooltip:Fire("OnTooltipCleared")
 
--- Slash commands and the window.
+-- The game's text for a direct heal with a heal over time: only the direct
+-- heal counts toward missing health.
+do
+  local rank = spellRank("DRUID", "regrowth", 3)
+  local live = ns.EvaluateLive(rank, level, 200)
+  local direct = ns.EvaluateRank(rank, level, 200).parts[1]
+  check(live.source == "game" and live.instantLow == math.floor(direct.low) and ns.CoverAmount(live) == live.instantLow,
+    "Regrowth's direct heal is read from its text, got " .. tostring(live.instantLow) .. " from " .. live.source)
+end
+
+-- Slash commands and the window. A saved position the client rejects
+-- falls back to the center.
+ns.db.position = { "NOWHERE", "CENTER", 0, 0 }
 SlashCmdList.DOWNRANKFOREVER("")
 local frame = DownrankForeverFrame
 check(frame and frame:IsShown(), "/dr opens the window")
+check(ns.db.position == nil, "a rejected window position is dropped")
 local row3 = frame.rows[3]
 check(row3:IsShown() and row3.cells.verdict.text:find("Best for mana"), "row 3 is best for mana")
 check(frame.rows[5].cells.verdict.text:find("Best HPS"), "row 5 is best HPS")
@@ -384,6 +422,18 @@ check(row3.cells.verdict.text:find("Best for mana"), "an unloaded rank 3 stays b
 check(row3.cells.amount.text == "301*", "rank 3 estimate scaled by the talent, got " .. tostring(row3.cells.amount.text))
 check(row3.cells.mana.text == 76, "an estimated rank still uses the game's mana, got " .. tostring(row3.cells.mana.text))
 check(logged("load " .. hw3.id), "an unloaded description is requested from the client")
+row3:Fire("OnEnter")
+check(table.concat(GameTooltip.lines, "\n"):find("mana cost from the game"), "the row says its mana is the game's")
+-- If the client has no cost yet either, the data's cost is used and the row says so.
+probe.noCostUnloaded = true
+ns.UI.Refresh()
+check(row3.cells.mana.text == 80, "no game cost falls back to the data's, got " .. tostring(row3.cells.mana.text))
+row3:Fire("OnEnter")
+local rowTip = table.concat(GameTooltip.lines, "\n")
+check(rowTip:find("Estimated from the addon's data") and not rowTip:find("from the game"),
+  "the row does not claim the game's mana it did not get:\n" .. rowTip)
+probe.noCostUnloaded = nil
+ns.UI.Refresh()
 GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = spellRank("SHAMAN", "healing-wave", 2).id })
 check(table.concat(GameTooltip.lines, "\n"):find("Some of your ranks are estimated"),
@@ -408,9 +458,14 @@ check(ns.db.gameNumbers == true and row3.cells.amount.text == "273", "/dr number
 frame.powerBox:Fire("OnEditFocusLost")
 check(frame.modeText.text == "Your spellbook, game numbers", "an unchanged power box keeps the game numbers, got "
   .. tostring(frame.modeText.text))
+-- A burst of buff events waits a moment and refreshes the window once.
 GetSpellBonusHealing = function() return 300 end
-eventFrame:Fire("OnEvent", "UNIT_AURA", "player")
-check(frame.powerBox.text == "300", "a buff updates the open window's spell power, got " .. tostring(frame.powerBox.text))
+timers.queue = true
+for _ = 1, 3 do eventFrame:Fire("OnEvent", "UNIT_AURA", "player") end
+eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+check(#timers == 1 and frame.powerBox.text == "200", "buff events wait for one refresh, queued " .. #timers)
+check(flushTimers() == 1 and frame.powerBox.text == "300",
+  "a buff updates the open window's spell power, got " .. tostring(frame.powerBox.text))
 GetSpellBonusHealing = function() return 200 end
 eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
 check(frame.powerBox.text == "200", "new gear updates the open window's spell power, got " .. tostring(frame.powerBox.text))
@@ -621,11 +676,23 @@ check(logged("Rank 1 .*probe error: .*no spell power yet") and logged("model err
 check(logged("type /reload to save"), "a probe with errors still finishes")
 GetSpellBonusHealing = savedHealing
 
--- Channels: some texts show one tick, others the total (vanilla wording).
-local function readValue(class, key, rankNo, lvl, power, template)
+-- With every spell cached, the report is built once, right after queueing.
+output = {}
+timers.queue = true
+SlashCmdList.DOWNRANKFOREVER("probe healing wave")
+local reportsNow = 0
+for _, text in ipairs(output) do if text:find("type /reload to save") then reportsNow = reportsNow + 1 end end
+flushTimers()
+local reportsAfter = 0
+for _, text in ipairs(output) do if text:find("type /reload to save") then reportsAfter = reportsAfter + 1 end end
+check(reportsNow == 1 and reportsAfter == 1, ("a cached probe reports once at once, got %d then %d"):format(reportsNow, reportsAfter))
+
+-- Channels: some texts show one tick, others the total (vanilla wording),
+-- with talents raising the game's amount above the data's.
+local function readValue(class, key, rankNo, lvl, power, template, talent)
   local rank = spellRank(class, key, rankNo)
   local model = ns.EvaluateRank(rank, lvl, power)
-  local shown = math.floor(model.total / (template.perTick and model.parts[1].ticks or 1))
+  local shown = math.floor(model.total * talent / (template.perTick and model.parts[1].ticks or 1))
   local found = ns.ReadDescription(template.text:format(shown, shown), rank, model)
   return found and found[1].value, template.perTick and shown * model.parts[1].ticks or shown
 end
@@ -642,11 +709,13 @@ for _, case in ipairs(channelTexts) do
   local list
   for _, s in ipairs(ns.Spells[class]) do if s.key == key then list = s.ranks end end
   for rankNo, rank in ipairs(list) do
-    for _, power in ipairs({ 0, 80, 200, 400 }) do
-      local lvl = math.min(60, rank.level + 10)
-      local value, expected = readValue(class, key, rankNo, lvl, power, template)
-      check(value == expected, ("%s rank %d at %d power reads %s from its text, got %s"):format(
-        key, rankNo, power, tostring(expected), tostring(value)))
+    for _, power in ipairs({ 0, 80, 150, 200, 400 }) do
+      for _, talent in ipairs({ 1, 1.15, 1.25 }) do
+        local lvl = math.min(60, rank.level + 10)
+        local value, expected = readValue(class, key, rankNo, lvl, power, template, talent)
+        check(value == expected, ("%s rank %d at %d power, talents x%s, reads %s from its text, got %s"):format(
+          key, rankNo, power, tostring(talent), tostring(expected), tostring(value)))
+      end
     end
   end
 end

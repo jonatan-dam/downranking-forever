@@ -64,8 +64,8 @@ local function RowOnEnter(self)
   local source = "Estimated from the addon's data"
   if res.source == "game" then
     source = "Numbers from the game"
-  elseif self.live then
-    source = "Amount estimated from the addon's data, mana and cast time from the game"
+  elseif self.live and res.gameMana then
+    source = "Amount estimated from the addon's data, mana cost from the game"
   end
   GameTooltip:AddLine(source, 0.6, 0.6, 0.6)
   GameTooltip:AddDoubleLine("Learned at level", rank.level, 1, 1, 1, 1, 1, 1)
@@ -213,7 +213,9 @@ local function Summary(spell, analysis)
     notes[#notes + 1] = "Amounts, mana and cast times are the game's own, with your talents and haste."
     for _, res in ipairs(analysis.results) do
       if res.source ~= "game" then
-        notes[#notes + 1] = "* Amount estimated from the addon's data, scaled to the ranks the game describes: the game's text was not available."
+        notes[#notes + 1] = res.scale
+          and "* Amount estimated from the addon's data, scaled to the ranks the game describes: the game's text was not available."
+          or "* Amount estimated from the addon's data: the game's text was not available."
         break
       end
     end
