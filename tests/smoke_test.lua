@@ -75,6 +75,11 @@ function Mock:RegisterEvent(event)
   self.events = self.events or {}
   self.events[event] = true
 end
+function Mock:RegisterUnitEvent(event, unit)
+  assert(type(event) == "string" and type(unit) == "string")
+  self.events = self.events or {}
+  self.events[event] = unit
+end
 function Mock:UnregisterEvent(event)
   if self.events then self.events[event] = nil end
 end
@@ -274,10 +279,16 @@ local function logged(pattern)
   return false
 end
 
+-- Saved settings from an older or damaged file: wrong types are reset, valid values kept.
+DownrankForeverDB = { tooltip = "yes", missing = false, rankMode = "sometimes", position = { "CENTER", 5 }, probe = 3 }
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
 check(ns.db and ns.db.tooltip == true and ns.db.rankMode == "known", "defaults applied")
+check(ns.db.missing == false, "a valid saved setting is kept")
+check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and probe report are dropped")
+ns.db.missing = true
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
+check(eventFrame.events.UNIT_AURA == "player", "UNIT_AURA registered for the player only")
 check(ns.IsRankKnown(hw1) and ns.IsRankKnown(hw3), "lower ranks count as known")
 check(not ns.IsRankKnown(spellRank("SHAMAN", "healing-wave", 6)), "rank 6 not known")
 
@@ -391,6 +402,18 @@ check(frame.modeText.text == "Your spellbook, estimated" and row3.cells.amount.t
 SlashCmdList.DOWNRANKFOREVER("numbers game")
 check(ns.db.gameNumbers == true and row3.cells.amount.text == "273", "/dr numbers game switches back")
 
+-- Clicking into the spell power box and out again is no what-if: the game's
+-- numbers stay, and the box follows a buff or new gear.
+frame.powerBox:Fire("OnEditFocusLost")
+check(frame.modeText.text == "Your spellbook, game numbers", "an unchanged power box keeps the game numbers, got "
+  .. tostring(frame.modeText.text))
+GetSpellBonusHealing = function() return 300 end
+eventFrame:Fire("OnEvent", "UNIT_AURA", "player")
+check(frame.powerBox.text == "300", "a buff updates the open window's spell power, got " .. tostring(frame.powerBox.text))
+GetSpellBonusHealing = function() return 200 end
+eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+check(frame.powerBox.text == "200", "new gear updates the open window's spell power, got " .. tostring(frame.powerBox.text))
+
 row3:Fire("OnEnter")
 check(#GameTooltip.lines > 5, "row tooltip has details")
 row3:Fire("OnDragStart")
@@ -453,6 +476,29 @@ check(ns.db.rankMode == "level", "/dr mode level")
 SlashCmdList.DOWNRANKFOREVER("mode known")
 SlashCmdList.DOWNRANKFOREVER("nonsense words")
 check(logged("unknown command or spell"), "unknown input is reported")
+
+-- on/off set a setting instead of toggling it; arguments ignore case.
+SlashCmdList.DOWNRANKFOREVER("tooltip on")
+check(ns.db.tooltip == true, "/dr tooltip on keeps it on")
+SlashCmdList.DOWNRANKFOREVER("missing OFF")
+SlashCmdList.DOWNRANKFOREVER("missing off")
+check(ns.db.missing == false, "/dr missing off twice leaves it off")
+SlashCmdList.DOWNRANKFOREVER("missing")
+check(ns.db.missing == true, "/dr missing alone toggles")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("alerts maybe")
+check(ns.db.alerts == true and logged("usage: /dr alerts"), "/dr alerts maybe prints usage")
+SlashCmdList.DOWNRANKFOREVER("mode Level")
+check(ns.db.rankMode == "level", "/dr mode Level")
+SlashCmdList.DOWNRANKFOREVER("mode known")
+SlashCmdList.DOWNRANKFOREVER("numbers Data")
+check(ns.db.gameNumbers == false, "/dr numbers Data")
+SlashCmdList.DOWNRANKFOREVER("numbers game")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("mode")
+SlashCmdList.DOWNRANKFOREVER("numbers")
+check(logged("usage: /dr mode") and logged("usage: /dr numbers") and not logged("unknown command"),
+  "/dr mode and /dr numbers without a choice print usage")
 
 -- Action bar check.
 output = {}
@@ -609,6 +655,12 @@ end
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
 GetSpellBonusHealing = function() return 200 end
 GetSpellBonusDamage = savedDamage
+
+-- A saved variable that is not a table at all starts over with the defaults.
+DownrankForeverDB = 42
+eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
+check(type(ns.db) == "table" and ns.db == DownrankForeverDB and ns.db.tooltip == true,
+  "a saved variable that is not a table is replaced")
 
 print(failures == 0 and "smoke test passed" or (failures .. " smoke failures"))
 os.exit(failures == 0 and 0 or 1)

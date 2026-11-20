@@ -289,9 +289,9 @@ local function CreateMainFrame()
   tinsert(UISpecialFrames, "DownrankForeverFrame")
 
   local pos = ns.db.position
-  if pos then
-    f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-  else
+  if not (pos and pcall(f.SetPoint, f, pos[1], UIParent, pos[2], pos[3], pos[4])) then
+    ns.db.position = nil
+    f:ClearAllPoints()
     f:SetPoint("CENTER")
   end
 
@@ -339,7 +339,11 @@ local function CreateMainFrame()
   f.powerLabel:SetPoint("LEFT", f.levelBox, "RIGHT", 18, 0)
   f.powerBox = NumberBox(f, 48, function(value)
     local spell = SelectedSpell()
-    if value and spell then state.powers[ns.PowerLabel(spell)] = value end
+    if not value or not spell then return end
+    -- Your own spell power is no what-if: leaving the box unchanged keeps the
+    -- game's numbers and follows your gear.
+    local own = value == ns.Round(ns.GetPlayerPower(spell))
+    state.powers[ns.PowerLabel(spell)] = (not own) and value or nil
   end)
   f.powerBox:SetPoint("LEFT", f.powerLabel, "RIGHT", 10, 0)
 
@@ -478,6 +482,10 @@ function UI.Refresh()
     if row then FillRow(row, res, i, analysis) end
   end
   frame.summary:SetText(Summary(spell, analysis))
+end
+
+function UI.IsShown()
+  return frame ~= nil and frame:IsShown()
 end
 
 function UI.Toggle()

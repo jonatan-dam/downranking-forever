@@ -206,10 +206,11 @@ function ns.AnalyzeForPlayer(spell, level)
     ns.Evaluator(spell, level))
 end
 
--- Refreshes the window once after a burst of events (spell data arriving).
+-- Refreshes the open window once after a burst of events (spell data
+-- arriving, buffs, gear). A closed window refreshes when it opens.
 local refreshPending = false
 function ns.RequestRefresh()
-  if refreshPending then return end
+  if refreshPending or not ns.UI.IsShown() then return end
   refreshPending = true
   C_Timer.After(0.2, function()
     refreshPending = false
@@ -319,9 +320,9 @@ local function PrintHelp()
     "/dr - open the rank table",
     "/dr <spell name> - open the table on that spell, e.g. /dr healing wave",
     "/dr check - list fading ranks on your action bars",
-    "/dr tooltip - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
-    "/dr missing - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
-    "/dr alerts - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
+    "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
+    "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
+    "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
     "/dr numbers game||data - amounts from the game's own tooltips, or estimated from the addon's data (now "
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
@@ -336,23 +337,39 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
   msg = (msg or ""):match("^%s*(.-)%s*$")
   local cmd, rest = msg:match("^(%S*)%s*(.-)$")
   cmd = cmd:lower()
+  local arg = rest:lower()
 
   if cmd == "" then
     ns.UI.Toggle()
   elseif cmd == "help" then
     PrintHelp()
   elseif cmd == "tooltip" or cmd == "missing" or cmd == "alerts" then
-    ns.db[cmd] = not ns.db[cmd]
+    if arg == "on" or arg == "off" then
+      ns.db[cmd] = arg == "on"
+    elseif arg == "" then
+      ns.db[cmd] = not ns.db[cmd]
+    else
+      ns.Print(("usage: /dr %s [on||off]"):format(cmd))
+      return
+    end
     ns.Print(cmd .. " " .. OnOff(ns.db[cmd]))
-  elseif cmd == "mode" and (rest == "known" or rest == "level") then
-    ns.db.rankMode = rest
-    ns.Print("ranks counted: " .. (rest == "known" and "from your spellbook" or "every rank up to your level"))
+  elseif cmd == "mode" then
+    if arg ~= "known" and arg ~= "level" then
+      ns.Print("usage: /dr mode known||level (now " .. ns.db.rankMode .. ")")
+      return
+    end
+    ns.db.rankMode = arg
+    ns.Print("ranks counted: " .. (arg == "known" and "from your spellbook" or "every rank up to your level"))
     ns.UI.Refresh()
   elseif cmd == "check" then
     ns.ScanActionBars(nil, true)
-  elseif cmd == "numbers" and (rest == "game" or rest == "data") then
-    ns.db.gameNumbers = rest == "game"
-    ns.Print("numbers " .. (rest == "game"
+  elseif cmd == "numbers" then
+    if arg ~= "game" and arg ~= "data" then
+      ns.Print("usage: /dr numbers game||data (now " .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")")
+      return
+    end
+    ns.db.gameNumbers = arg == "game"
+    ns.Print("numbers " .. (arg == "game"
       and "from the game's own tooltips where it gives them"
       or "estimated from the addon's data"))
     ns.UI.Refresh()
@@ -372,10 +389,35 @@ end
 -- Events
 ---------------------------------------------------------------------------
 
+-- Saved settings, with anything missing or of the wrong type reset to its default.
+local function LoadSettings()
+  if type(DownrankForeverDB) ~= "table" then DownrankForeverDB = {} end
+  local db = DownrankForeverDB
+  for key, value in pairs(DEFAULTS) do
+    if type(db[key]) ~= type(value) then db[key] = value end
+  end
+  if db.rankMode ~= "known" and db.rankMode ~= "level" then db.rankMode = DEFAULTS.rankMode end
+  local pos = db.position
+  if pos ~= nil and not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
+      and type(pos[3]) == "number" and type(pos[4]) == "number") then
+    db.position = nil
+  end
+  for _, key in ipairs({ "probe", "probeSpells" }) do
+    if db[key] ~= nil and type(db[key]) ~= "table" then db[key] = nil end
+  end
+  ns.db = db
+end
+
 local events = CreateFrame("Frame")
 
 local function SafeRegister(event)
   pcall(events.RegisterEvent, events, event)
+end
+
+-- An event for one unit only, or for every unit on clients without unit events.
+local function SafeRegisterUnit(event, unit)
+  if events.RegisterUnitEvent and pcall(events.RegisterUnitEvent, events, event, unit) then return end
+  SafeRegister(event)
 end
 
 events:RegisterEvent("ADDON_LOADED")
@@ -383,21 +425,22 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
-    DownrankForeverDB = DownrankForeverDB or {}
-    for key, value in pairs(DEFAULTS) do
-      if DownrankForeverDB[key] == nil then DownrankForeverDB[key] = value end
-    end
-    ns.db = DownrankForeverDB
+    LoadSettings()
     events:UnregisterEvent("ADDON_LOADED")
   elseif event == "PLAYER_LOGIN" then
     ns.playerClass = select(2, UnitClass("player"))
-    ns.RefreshKnown()
+    -- Register first, so a spellbook error cannot cost the session its events.
     SafeRegister("SPELLS_CHANGED")
     SafeRegister("LEARNED_SPELL_IN_TAB")
     SafeRegister("LEARNED_SPELL_IN_SKILL_LINE")
     SafeRegister("PLAYER_LEVEL_UP")
     SafeRegister("PLAYER_EQUIPMENT_CHANGED")
     SafeRegister("SPELL_DATA_LOAD_RESULT")
+    -- Spell power and talents also change with buffs and talent points.
+    SafeRegisterUnit("UNIT_AURA", "player")
+    SafeRegister("PLAYER_DAMAGE_DONE_MODS")
+    SafeRegister("CHARACTER_POINTS_CHANGED")
+    ns.RefreshKnown()
   elseif event == "PLAYER_LEVEL_UP" then
     local newLevel = arg1
     -- UnitLevel() and the spellbook catch up a moment after the event.
@@ -408,10 +451,14 @@ events:SetScript("OnEvent", function(_, event, arg1)
     end)
   elseif event == "SPELL_DATA_LOAD_RESULT" then
     if ns.BySpellID[arg1] then ns.RequestRefresh() end
-  elseif event == "PLAYER_EQUIPMENT_CHANGED" then
-    ns.UI.Refresh()
+  elseif event == "UNIT_AURA" then
+    if arg1 == "player" then ns.RequestRefresh() end
+  elseif event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_DAMAGE_DONE_MODS"
+      or event == "CHARACTER_POINTS_CHANGED" then
+    -- A moment later, once the game's spell power and descriptions follow.
+    ns.RequestRefresh()
   else -- spellbook changed
     ns.RefreshKnown()
-    ns.UI.Refresh()
+    ns.RequestRefresh()
   end
 end)

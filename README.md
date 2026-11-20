@@ -34,10 +34,11 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | --- | --- |
 | `/dr` | open or close the rank table |
 | `/dr <spell>` | open the table on a spell, e.g. `/dr healing wave` |
+| `/dr help` | list the commands and your settings |
 | `/dr check` | list fading ranks on your action bars |
-| `/dr tooltip` | turn the tooltip block on or off |
-| `/dr missing` | turn the missing-health suggestion on or off |
-| `/dr alerts` | turn the level-up check on or off |
+| `/dr tooltip` / `/dr tooltip on` / `off` | toggle the tooltip block, or turn it on or off |
+| `/dr missing` / `/dr missing on` / `off` | toggle the missing-health suggestion, or turn it on or off |
+| `/dr alerts` / `/dr alerts on` / `off` | toggle the level-up check, or turn it on or off |
 | `/dr mode known` / `/dr mode level` | count ranks from your spellbook (default), or every rank up to your level |
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr probe` / `/dr probe <spell>` | record what the game itself reports for each rank (see below) |
