@@ -23,7 +23,7 @@ local COLUMNS = {
   { key = "verdict", title = "", width = 128, justify = "LEFT" },
 }
 local MAX_SPELLS, MAX_RANKS = 18, 12
-local LIST_X, LIST_W, TOP = 20, 180, -84
+local LIST_X, LIST_W, TOP = 20, 180, -112
 local LINE_H = 20
 local TABLE_X = LIST_X + LIST_W + 16
 local TABLE_W = 0
@@ -365,6 +365,47 @@ local function CreateMainFrame()
   f.modeText:SetPoint("RIGHT", f, "RIGHT", -20, 0)
   f.modeText:SetJustifyH("LEFT")
 
+  -- Second row: the one-button helpers.
+  local helperDropdown = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+  helperDropdown:SetWidth(LIST_W)
+  helperDropdown:SetPoint("TOPLEFT", LIST_X, -76)
+  helperDropdown:SetupMenu(function(_, rootDescription)
+    for _, mode in ipairs(ns.HELPER_MODES) do
+      rootDescription:CreateRadio(mode.label,
+        function() return ns.db.helper == mode.key end,
+        function()
+          C_Timer.After(0, function() ns.SetHelper(mode.key) end)
+          return MenuResponse and MenuResponse.Close
+        end,
+        mode.key)
+    end
+  end)
+  f.helperDropdown = helperDropdown
+
+  f.macroButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  f.macroButton:SetSize(110, 22)
+  f.macroButton:SetPoint("TOPLEFT", TABLE_X - 4, -78)
+  f.macroButton:SetText("Make macro")
+  f.macroButton:SetScript("OnClick", function()
+    local spell = SelectedSpell()
+    if spell then ns.Macros.Create(spell) end
+  end)
+  f.macroButton:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("One button for this spell")
+    GameTooltip:AddLine("No modifier: the best rank for mana", 1, 1, 1)
+    GameTooltip:AddLine("Shift: the best rank per second", 1, 1, 1)
+    GameTooltip:AddLine("Alt: a small rank (heals) or rank 1 (damage)", 1, 1, 1)
+    GameTooltip:AddLine("Kept up to date as you level and change gear.", 0.6, 0.6, 0.6, true)
+    GameTooltip:Show()
+  end)
+  f.macroButton:SetScript("OnLeave", GameTooltip_Hide)
+
+  f.macroText = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.macroText:SetPoint("LEFT", f.macroButton, "RIGHT", 10, 0)
+  f.macroText:SetPoint("RIGHT", f, "RIGHT", -20, 0)
+  f.macroText:SetJustifyH("LEFT")
+
   -- Spell list.
   f.spellButtons = {}
   for i = 1, MAX_SPELLS do
@@ -435,8 +476,9 @@ function UI.Refresh()
     state.class = ns.Spells[ns.playerClass or ""] and ns.playerClass or ns.CLASS_ORDER[1]
   end
 
-  -- Rebuilding the menu updates the dropdown's text to the selected class.
+  -- Rebuilding a menu updates its dropdown's text to the selected entry.
   frame.classDropdown:GenerateMenu()
+  frame.helperDropdown:GenerateMenu()
 
   local list = ns.Spells[state.class] or {}
   local spell = SelectedSpell()
@@ -484,6 +526,20 @@ function UI.Refresh()
     if row then FillRow(row, res, i, analysis) end
   end
   frame.summary:SetText(Summary(spell, analysis))
+
+  -- The macro for this spell, from your character as you are now.
+  local own = spell.class == ns.playerClass
+  local kept = own and ns.Macros.IsKept(spell)
+  frame.macroButton:SetEnabled(own)
+  frame.macroButton:SetText(kept and "Update macro" or "Make macro")
+  if own then
+    local summary = ns.Macros.Summary(spell, ns.AnalyzeForPlayer(spell))
+    frame.macroText:SetText(summary
+      and ((kept and "Your macro casts: " or "A macro would cast: ") .. summary)
+      or "No rank of this spell known yet")
+  else
+    frame.macroText:SetText("Macros are for your own class's spells")
+  end
 end
 
 function UI.IsShown()

@@ -61,6 +61,7 @@ function Mock:SetShown(shown)
   if shown then self:Show() else self:Hide() end
 end
 function Mock:IsShown() return self.shown end
+function Mock:IsVisible() return self.shown end
 function Mock:SetText(text)
   assert(text == nil or type(text) == "string" or type(text) == "number", "SetText got " .. type(text))
   self.text = text
@@ -141,16 +142,23 @@ function UnitLevel() return level end
 function UnitClass() return "Shaman", "SHAMAN" end
 function GetSpellBonusHealing() return 200 end
 function GetSpellBonusDamage(school) return school == 4 and 150 or 0 end
-function InCombatLockdown() return false end
+-- Switches for the helper tests: combat, a friendly party member targeted,
+-- health, and the self-cast setting.
+local world = { combat = false, target = true, health = 740, maxHealth = 1000, selfCast = true }
+function InCombatLockdown() return world.combat end
 function IsShiftKeyDown() return true end
-function UnitExists(unit) return unit == "target" end
+function UnitExists(unit) return unit == "target" and world.target end
+function UnitCanAssist() return true end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return true end
 function UnitIsUnit() return false end
 function UnitInParty() return true end
 function UnitInRaid() return nil end
-function UnitHealth() return 740 end
-function UnitHealthMax() return 1000 end
+function UnitHealth() return world.health end
+function UnitHealthMax() return world.maxHealth end
+function GetCVarBool(name)
+  if name == "autoSelfCast" then return world.selfCast end
+end
 function ChatEdit_GetActiveWindow() return NewObject("EditBox") end
 
 -- The game's own numbers: Healing Wave descriptions are generated from the
@@ -248,6 +256,39 @@ function GetActionInfo(slot)
 end
 function GetMacroSpell(index) return index == 7 and knownIDs.macroSpell or nil end
 
+-- Character macros, checked against the game's limits.
+local macros = {}
+MAX_CHARACTER_MACROS = 18
+function GetNumMacros() return 0, #macros end
+function GetMacroIndexByName(name)
+  for i, macro in ipairs(macros) do
+    if macro.name == name then return i end
+  end
+  return 0
+end
+function CreateMacro(name, icon, body, perCharacter)
+  assert(not world.combat, "CreateMacro in combat")
+  assert(perCharacter == true, "macros are made per character")
+  assert(#name <= 16 and #body <= 255, "macro name or text too long")
+  macros[#macros + 1] = { name = name, icon = icon, body = body }
+  return #macros
+end
+function EditMacro(index, name, icon, body)
+  assert(not world.combat, "EditMacro in combat")
+  local macro = assert(macros[index], "no macro " .. tostring(index))
+  macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
+  return index
+end
+function GetMacroInfo(index)
+  local macro = macros[index]
+  if macro then return macro.name, macro.icon, macro.body end
+end
+function DeleteMacro(index)
+  assert(not world.combat, "DeleteMacro in combat")
+  table.remove(macros, index)
+end
+function PickupMacro(index) log("pickup macro " .. index) end
+
 ---------------------------------------------------------------------------
 -- Load the addon
 ---------------------------------------------------------------------------
@@ -258,9 +299,10 @@ if io and io.lines then
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
-  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Probe.lua" }
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Glow.lua", "Macros.lua",
+    "Probe.lua" }
 end
-assert(#files == 7, "expected 7 files in the toc")
+assert(#files == 9, "expected 9 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -284,6 +326,12 @@ probe.spellbook[3] = { spellID = 2645, name = "Ghost Wolf", subName = "" }
 actions[1] = { "spell", hw1.id }
 actions[2] = { "macro", 7 }
 actions[3] = { "spell", hw5.id }
+-- The first three default action buttons show those slots.
+local barButtons = {}
+for i = 1, 3 do
+  barButtons[i] = NewObject("CheckButton", "ActionButton" .. i)
+  barButtons[i].action = i
+end
 
 local eventFrame
 for _, f in ipairs(frames) do
@@ -576,6 +624,139 @@ eventFrame:Fire("OnEvent", "PLAYER_LEVEL_UP", 31)
 check(logged("Level 31") and logged("keeps 35%%"), "level-up alert at 31")
 eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
 eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+
+---------------------------------------------------------------------------
+-- One-button helpers
+---------------------------------------------------------------------------
+
+level = 30
+ns.RefreshKnown()
+world.health, world.target = 740, true -- a party member missing 260
+local function litButtons()
+  local lit = {}
+  for i, button in ipairs(barButtons) do
+    if ns.Glow.IsLit(button) then lit[#lit + 1] = i end
+  end
+  return table.concat(lit, ",")
+end
+
+-- Glow. The bars hold rank 1 (button 1), rank 3 through a macro (button 2) and rank 5 (button 3).
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(litButtons() == "2", "260 missing lights rank 3, the cheapest rank on the bars that covers it, got " .. litButtons())
+world.health = 100
+ns.Glow.Request()
+check(litButtons() == "3", "900 missing: no rank covers it, so the biggest (rank 5) is lit, got " .. litButtons())
+world.health = 1000
+ns.Glow.Request()
+check(litButtons() == "", "full health lights nothing, got " .. litButtons())
+
+-- Without a friendly target the heal goes to you.
+world.health, world.target = 740, false
+ns.Glow.Request()
+check(litButtons() == "2", "no target: your own missing health, got " .. litButtons())
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw1.id })
+check(table.concat(GameTooltip.lines, "\n"):find("You are missing 260: Rank 3"), "the tooltip speaks of you without a target")
+GameTooltip:Fire("OnTooltipCleared")
+world.selfCast = false
+ns.Glow.Request()
+check(litButtons() == "", "no target and self-cast off: nothing lit")
+world.selfCast, world.target = true, true
+
+-- Health the game keeps secret counts as unknown.
+issecretvalue = function() return true end
+ns.Glow.Request()
+check(litButtons() == "", "secret health lights nothing")
+issecretvalue = nil
+
+SlashCmdList.DOWNRANKFOREVER("helper off")
+check(ns.db.helper == "off" and litButtons() == "", "/dr helper off clears the glow")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("3 default action buttons found, 3 heal ranks on them"), "/dr helper reports what it found")
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(litButtons() == "2", "/dr helper glow lights it again")
+
+-- Macros.
+local hw = hw1.spell
+local hw6 = spellRank("SHAMAN", "healing-wave", 6)
+check(ns.Macros.Name(hw) == "DR Healing Wave", "macro name")
+check(ns.Macros.Name(lhw1.spell) == "DR LHW", "a long name shortens to initials, got " .. ns.Macros.Name(lhw1.spell))
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+local function hwMacro() return macros[GetMacroIndexByName("DR Healing Wave")] end
+check(hwMacro() and hwMacro().body
+  == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:alt] Healing Wave(Rank 1); Healing Wave(Rank 3)",
+  "macro text, got " .. tostring(hwMacro() and hwMacro().body))
+check(ns.charDB.macros["healing-wave"] == true, "the macro is kept up to date")
+check(ns.db.helper == "both", "making a macro turns the macro helper on next to the glow")
+check(logged("pickup macro"), "the new macro goes on the cursor")
+
+-- A rank learned in combat: the macro changes once combat ends.
+level, knownIDs[hw6.id] = 32, true
+world.combat = true
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 5%)"), "no edit in combat")
+check(ns.Macros.StatusText():find("waiting for the end of combat"), "status says the update waits")
+world.combat = false
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 6%)"),
+  "after combat Shift casts the new top rank, got " .. hwMacro().body)
+
+-- Not while the macro window is open; once it closes.
+level, knownIDs[hw6.id] = 30, nil
+MacroFrame = NewObject("Frame", "MacroFrame")
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(hwMacro().body:find("Rank 6"), "no edit while the macro window is open")
+MacroFrame:Hide()
+check(not hwMacro().body:find("Rank 6"), "edited when the macro window closes, got " .. hwMacro().body)
+MacroFrame = nil
+
+-- A macro you delete is not made again behind your back.
+table.remove(macros, GetMacroIndexByName("DR Healing Wave"))
+output = {}
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(ns.charDB.macros["healing-wave"] == nil and logged("was deleted"), "a deleted macro is no longer kept")
+check(GetMacroIndexByName("DR Healing Wave") == 0, "and is not made again")
+
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(GetMacroIndexByName("DR Healing Wave") > 0, "made again on request")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro list")
+check(logged("DR Healing Wave: no modifier Rank 3, Shift Rank 5, Alt Rank 1"), "/dr macro list")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") == 0 and ns.charDB.macros["healing-wave"] == nil,
+  "/dr macro remove deletes it")
+
+world.combat = true
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(logged("out of combat") and #macros == 0, "no macro made in combat")
+world.combat = false
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro flash heal")
+check(logged("not a spell of your class") and #macros == 0, "no macro for another class's spell")
+
+-- The window: helper dropdown and macro button.
+SlashCmdList.DOWNRANKFOREVER("healing wave")
+check(frame:IsShown(), "window open on Healing Wave")
+check(frame.macroText.text == "A macro would cast: no modifier Rank 3, Shift Rank 5, Alt Rank 1",
+  "the window says what a macro would cast, got " .. tostring(frame.macroText.text))
+frame.macroButton:Fire("OnClick")
+check(GetMacroIndexByName("DR Healing Wave") > 0 and frame.macroButton.text == "Update macro"
+  and frame.macroText.text:find("^Your macro casts"), "Make macro in the window")
+labels = {}
+for _, entry in ipairs(frame.helperDropdown.menuEntries) do labels[#labels + 1] = entry.text end
+check(table.concat(labels, ",") == "Glow on bars,Modifier macros,Glow and macros,No helpers",
+  "helper dropdown entries, got " .. table.concat(labels, ","))
+check(frame.helperDropdown.text == "Glow and macros", "helper dropdown shows the setting")
+frame.helperDropdown.menuEntries[4].select()
+check(ns.db.helper == "off" and frame.helperDropdown.text == "No helpers" and litButtons() == "",
+  "picking No helpers turns both off")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+SlashCmdList.DOWNRANKFOREVER("") -- close the window
+world.health = 740
 
 -- Probe: every Shaman rank, compared with the model.
 level = 30

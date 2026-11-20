@@ -8,7 +8,29 @@ local DEFAULTS = {
   alerts = true,      -- on level up, list fading ranks on your action bars
   rankMode = "known", -- "known": ranks in your spellbook, "level": every rank up to your level
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
+  helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
 }
+
+-- The helpers that pick a rank for you, in the order the window lists them.
+ns.HELPER_MODES = {
+  { key = "glow", label = "Glow on bars" },
+  { key = "macro", label = "Modifier macros" },
+  { key = "both", label = "Glow and macros" },
+  { key = "off", label = "No helpers" },
+}
+
+-- True when the helper ("glow" or "macro") is turned on.
+function ns.HelperOn(kind)
+  local mode = ns.db and ns.db.helper
+  return mode == kind or mode == "both"
+end
+
+function ns.SetHelper(mode)
+  ns.db.helper = mode
+  if ns.Glow then ns.Glow.Invalidate() end
+  if ns.Macros then ns.Macros.Request() end
+  ns.UI.Refresh()
+end
 
 -- Classes in the data, in the order the window's dropdown lists them.
 ns.CLASS_ORDER = {}
@@ -206,6 +228,49 @@ function ns.AnalyzeForPlayer(spell, level)
     ns.Evaluator(spell, level))
 end
 
+---------------------------------------------------------------------------
+-- Who a heal lands on
+---------------------------------------------------------------------------
+
+-- Newer clients can hide some numbers in combat ("secret values"). A secret,
+-- or anything that is not a number, counts as unknown.
+local function KnownNumber(value)
+  if issecretvalue then
+    local ok, secret = pcall(issecretvalue, value)
+    if not ok or secret then return nil end
+  end
+  if type(value) == "number" then return value end
+end
+
+local function HealUnit()
+  if UnitExists("target") and UnitCanAssist("player", "target") then
+    -- Health is exact only for yourself and your group.
+    if UnitIsUnit("target", "player") or UnitInParty("target") or UnitInRaid("target") then
+      return "target"
+    end
+    return nil
+  end
+  -- Without a friendly target, heals go to you when self-cast is on (the default).
+  if GetCVarBool then
+    local ok, selfCast = pcall(GetCVarBool, "autoSelfCast")
+    if ok and selfCast == false then return nil end
+  end
+  return "player"
+end
+
+-- The unit your heal would land on and how much health it is missing, or
+-- nil when that is unknown or nothing is missing.
+function ns.HealTarget()
+  local ok, unit, missing = pcall(function()
+    local unit = HealUnit()
+    if not unit or UnitIsDeadOrGhost(unit) then return end
+    local health, maxHealth = KnownNumber(UnitHealth(unit)), KnownNumber(UnitHealthMax(unit))
+    if not health or not maxHealth then return end
+    return unit, maxHealth - health
+  end)
+  if ok and unit and missing and missing > 0 then return unit, missing end
+end
+
 -- Refreshes the open window once after a burst of events (spell data
 -- arriving, buffs, gear). A closed window refreshes when it opens.
 local refreshPending = false
@@ -222,6 +287,7 @@ end
 -- Action bar check
 ---------------------------------------------------------------------------
 
+-- The spell an action slot casts, for spells and spell macros.
 -- Guarded: clients differ in how many action slots they have.
 local function ActionSpellID(slot)
   local ok, actionType, id, subType = pcall(GetActionInfo, slot)
@@ -235,6 +301,7 @@ local function ActionSpellID(slot)
     end
   end
 end
+ns.ActionSpellID = ActionSpellID
 
 -- Lists ranks on the action bars that have started to lose their bonus.
 function ns.ScanActionBars(level, verbose)
@@ -331,9 +398,19 @@ local function PrintHelp()
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
     "/dr numbers game||data - amounts from the game's own tooltips, or estimated from the addon's data (now "
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
+    "/dr helper [glow||macro||both||off] - one-button helpers: light up the rank to cast, modifier macros, or both (now "
+      .. ns.db.helper .. "); without a choice it shows their status",
+    "/dr macro <spell> - make a macro: no modifier casts the best rank for mana, Shift the best per second, Alt a small rank",
+    "/dr macro remove <spell> - delete that macro; /dr macro list - the macros kept up to date",
     "/dr probe [spell] - record what the game reports for each rank, to compare with the addon's data",
   }
   for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
+end
+
+function ns.PrintHelperStatus()
+  ns.Print(("helper: %s (/dr helper glow||macro||both||off)"):format(ns.db.helper))
+  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.StatusText())
+  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Macros.StatusText())
 end
 
 SLASH_DOWNRANKFOREVER1 = "/downrank"
@@ -378,6 +455,30 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       and "from the game's own tooltips where it gives them"
       or "estimated from the addon's data"))
     ns.UI.Refresh()
+  elseif cmd == "helper" then
+    local valid = false
+    for _, mode in ipairs(ns.HELPER_MODES) do
+      if mode.key == arg then valid = true end
+    end
+    if valid then
+      ns.SetHelper(arg)
+      ns.Print("helper: " .. arg)
+    elseif arg == "" then
+      ns.PrintHelperStatus()
+    else
+      ns.Print("usage: /dr helper glow||macro||both||off (now " .. ns.db.helper .. ")")
+    end
+  elseif cmd == "macro" then
+    local sub, name = arg:match("^(%S*)%s*(.-)$")
+    if arg == "" or arg == "list" then
+      ns.Macros.List()
+    elseif sub == "remove" and name ~= "" then
+      local spell = ns.FindSpellByName(name)
+      if spell then ns.Macros.Remove(spell) else ns.Print("unknown spell \"" .. name .. "\".") end
+    else
+      local spell = ns.FindSpellByName(arg)
+      if spell then ns.Macros.Create(spell) else ns.Print("unknown spell \"" .. arg .. "\". Type /dr help.") end
+    end
   elseif cmd == "probe" then
     ns.RunProbe(rest ~= "" and rest or nil)
   else
@@ -402,6 +503,11 @@ local function LoadSettings()
     if type(db[key]) ~= type(value) then db[key] = value end
   end
   if db.rankMode ~= "known" and db.rankMode ~= "level" then db.rankMode = DEFAULTS.rankMode end
+  local helperOk = false
+  for _, mode in ipairs(ns.HELPER_MODES) do
+    if mode.key == db.helper then helperOk = true end
+  end
+  if not helperOk then db.helper = DEFAULTS.helper end
   local pos = db.position
   if pos ~= nil and not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
       and type(pos[3]) == "number" and type(pos[4]) == "number") then
@@ -411,6 +517,15 @@ local function LoadSettings()
     if db[key] ~= nil and type(db[key]) ~= "table" then db[key] = nil end
   end
   ns.db = db
+
+  -- Per character: the spells whose macros the addon keeps up to date.
+  if type(DownrankForeverCharDB) ~= "table" then DownrankForeverCharDB = {} end
+  local char = DownrankForeverCharDB
+  if type(char.macros) ~= "table" then char.macros = {} end
+  for key, value in pairs(char.macros) do
+    if type(key) ~= "string" or value ~= true then char.macros[key] = nil end
+  end
+  ns.charDB = char
 end
 
 local events = CreateFrame("Frame")
@@ -419,15 +534,36 @@ local function SafeRegister(event)
   pcall(events.RegisterEvent, events, event)
 end
 
--- An event for one unit only, or for every unit on clients without unit events.
-local function SafeRegisterUnit(event, unit)
-  if events.RegisterUnitEvent and pcall(events.RegisterUnitEvent, events, event, unit) then return end
+-- An event for some units only, or for every unit on clients without unit events.
+local function SafeRegisterUnit(event, ...)
+  if events.RegisterUnitEvent and pcall(events.RegisterUnitEvent, events, event, ...) then return end
   SafeRegister(event)
 end
 
+-- Other files react to events through this frame:
+--   ns.OnEvent(event, handler)          handler(event, ...)
+--   ns.OnEvent(event, handler, "unit")  only for those units (up to two)
+-- Core's own handling below runs first.
+local handlers = {}
+function ns.OnEvent(event, handler, ...)
+  if not handlers[event] then
+    handlers[event] = {}
+    if select("#", ...) > 0 then SafeRegisterUnit(event, ...) else SafeRegister(event) end
+  end
+  local list = handlers[event]
+  list[#list + 1] = handler
+end
+
+local SPELLBOOK_EVENTS = {
+  SPELLS_CHANGED = true,
+  LEARNED_SPELL_IN_TAB = true,
+  LEARNED_SPELL_IN_SKILL_LINE = true,
+}
+
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
-events:SetScript("OnEvent", function(_, event, arg1)
+events:SetScript("OnEvent", function(_, event, ...)
+  local arg1 = ...
   if event == "ADDON_LOADED" then
     if arg1 ~= ADDON then return end
     LoadSettings()
@@ -462,8 +598,13 @@ events:SetScript("OnEvent", function(_, event, arg1)
       or event == "CHARACTER_POINTS_CHANGED" then
     -- A moment later, once the game's spell power and descriptions follow.
     ns.RequestRefresh()
-  else -- spellbook changed
+  elseif SPELLBOOK_EVENTS[event] then
     ns.RefreshKnown()
     ns.RequestRefresh()
+  end
+
+  local list = handlers[event]
+  if list then
+    for _, handler in ipairs(list) do handler(event, ...) end
   end
 end)

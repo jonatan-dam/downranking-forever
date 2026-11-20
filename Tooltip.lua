@@ -4,15 +4,6 @@ local _, ns = ...
 local Color = ns.Color
 local GREY, ORANGE = "9d9d9d", "ff9933"
 
--- Health values are exact for yourself and your group.
-local function TargetMissingHealth()
-  local unit = "target"
-  if not UnitExists(unit) or UnitIsDeadOrGhost(unit) or not UnitIsFriend("player", unit) then return end
-  if not (UnitIsUnit(unit, "player") or UnitInParty(unit) or UnitInRaid(unit)) then return end
-  local missing = UnitHealthMax(unit) - UnitHealth(unit)
-  if missing > 0 then return missing end
-end
-
 -- How a rank's covering amount is meant: a pure heal over time covers it over
 -- time; a heal with a heal over time on top covers it with its direct heal.
 local function CoverWhen(res)
@@ -84,16 +75,18 @@ local function AddAdvice(tooltip, rank)
   end
 
   -- Heal what is missing, no more.
+  -- The unit is your friendly target, or yourself without one (heals then go to you).
   if ns.db.missing and spell.kind == "heal" and best then
-    local ok, missing = pcall(TargetMissingHealth)
-    if ok and missing then
+    local unit, missing = ns.HealTarget()
+    if unit then
+      local who = unit == "player" and "You are missing" or "Target missing"
       local pick = ns.CheapestCovering(analysis, missing)
       if pick then
-        tooltip:AddLine(("Target missing %d: %s covers it%s for %d mana"):format(
-          ns.Round(missing), ns.RankLabel(pick.rank), CoverWhen(pick), ns.Round(pick.mana)), 0.4, 0.8, 1)
+        tooltip:AddLine(("%s %d: %s covers it%s for %d mana"):format(
+          who, ns.Round(missing), ns.RankLabel(pick.rank), CoverWhen(pick), ns.Round(pick.mana)), 0.4, 0.8, 1)
       else
-        tooltip:AddLine(("Target missing %d: no rank covers it, %s heals at least %d%s"):format(
-          ns.Round(missing), ns.RankLabel(top.rank), ns.Round(ns.CoverAmount(top)), CoverWhen(top)), 0.4, 0.8, 1)
+        tooltip:AddLine(("%s %d: no rank covers it, %s heals at least %d%s"):format(
+          who, ns.Round(missing), ns.RankLabel(top.rank), ns.Round(ns.CoverAmount(top)), CoverWhen(top)), 0.4, 0.8, 1)
       end
     end
   end
