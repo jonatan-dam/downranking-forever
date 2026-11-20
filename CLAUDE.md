@@ -1,0 +1,75 @@
+# Downrank Forever: notes for Claude
+
+A World of Warcraft: Forever addon (client 1.60.x, interface `16001`, game type `camelot`). For heals and nukes it shows which rank is best for mana and which is best per second (DPS or HPS), with Forever's penalty on old ranks. The user-facing description is in `README.md`.
+
+## Commands
+
+```
+npm install        once per checkout: installs fengari (Lua in Node) for the tests
+npm test           engine test + smoke test (must pass before any merge)
+npm run check      syntax check of every .lua file
+npm run gen        rebuild Data.lua from tools/forever.json
+```
+
+After a game patch, refresh the data with the new build number, then `npm test`:
+
+```
+node tools/extract-db2.js <build> tools/db2 tools/forever.json
+npm run gen
+```
+
+## Workflow: one branch per major task
+
+- A major task is a feature, a behavior change, a refactor, a data refresh, or anything touching several files. A typo, comment or one-line fix may go straight to `main`.
+- Start from an up-to-date `main`: `git switch main`, then `git switch -c <type>/<short-name>`. Types: `feature`, `fix`, `data`, `refactor`, `chore`, `docs`.
+- Commit in logical steps on the branch. End commit messages with the attribution line the session gives you.
+- The task is done when:
+  - `npm test` passes;
+  - the README covers user-facing changes;
+  - the `lua-reviewer` subagent has reviewed the branch (for Lua changes);
+  - the user has checked it in game, if it changes what the game shows. Ask them to `/reload`.
+- Then merge and delete the branch: `git switch main`, `git merge --no-ff <branch>`, `git branch -d <branch>`.
+- Do not push. `origin` is GitHub; the user pushes when they want to.
+- Tasks running in parallel each get their own branch in a git worktree (`git worktree add ../downranking-forever-<name> -b <branch>`). Never switch branches under another session. The game loads whatever is checked out in this folder, so in-game testing happens here after a merge or a switch the user agrees to.
+
+## Subtasks and subagents
+
+- Keep the task list for multi-step work: one step per subtask, in order.
+- Use subagents for work that can run on its own and comes back as a short answer. Make edits in the main session.
+- Project subagents (`.claude/agents/`):
+  - `forever-api-scout`: before relying on a WoW API, event, widget type or template the addon does not use yet. It checks how the addons installed for Forever use it. Several questions can go to several scouts in parallel.
+  - `lua-reviewer`: before merging a branch with Lua changes. It reviews `git diff main...HEAD` against the checklist below and runs the tests.
+  - `probe-analyst`: after the user runs `/dr probe` and `/reload`. It reads the saved report and compares what the client said with the data.
+- Use the built-in `Explore` agent for broad searches of this repo, and a general-purpose agent for web research.
+
+## Layout
+
+- The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
+- `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
+- `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.
+- `Data.lua` is generated. Never edit it by hand: change `tools/spells.json` or the generator instead.
+- `tests/`, `tools/`, `CLAUDE.md`, `package.json` and `node_modules/` are development files. `.pkgmeta` keeps them out of the release zip. Add new development files there too.
+- The game loads the addon through a directory junction: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\DownrankForever` points at this folder.
+
+## Code rules
+
+- Every addon file starts with `local _, ns = ...`. The only globals are `DownrankForeverDB`, `DownrankForeverFrame`, `SLASH_DOWNRANKFOREVER1/2` and the `SlashCmdList` entry.
+- WoW runs Lua 5.1 and the tests run Lua 5.3 (fengari), so use the common subset. No `goto`, `//`, bit operators or `utf8`. `%d` only with whole numbers: use `ns.Round` or `math.floor`.
+- Guard anything the client might lack: nil checks, `pcall` around optional API calls, `SafeRegister` for events that may not exist.
+- Nothing that touches action bars or secure frames in combat (`InCombatLockdown()`).
+- When the addon calls a new WoW API, add a mock for it in `tests/smoke_test.lua`. Behavior changes need a test.
+
+## What is known about the Forever client
+
+- These were confirmed in game or in installed Forever addons:
+  - `C_SpellBook.IsSpellKnown(id, Enum.SpellBookSpellBank.Player)`
+  - `C_Spell.GetSpellDescription`, `GetSpellPowerCost`, `GetSpellInfo`, `GetSpellLevelLearned`
+  - `TooltipDataProcessor.AddTooltipPostCall`
+  - `CreateFrame("DropdownButton", nil, parent, "WowStyle1DropdownTemplate")` with `SetupMenu` and `CreateRadio`
+  - `BackdropTemplate`
+- The spellbook reports lower ranks as known.
+- Spell descriptions include your spell power and the old-rank penalty, rounded down. Numbers of 1,000 and up print as `1,075`.
+- `C_Spell.GetSpellInfo(id).castTime` includes haste, and is 0 for channels.
+- The penalty rule (full bonus for 17 levels after learning, then −5% a level) matched every rank measured so far. A real test needs 50+ spell power.
+- `/dr probe` saves its report to `WTF\Account\<account>\SavedVariables\DownrankForever.lua`. The account folder name is private: never print it or send it anywhere.
+- Before using an API not listed here, ask `forever-api-scout`. The installed addons at `..._forever_\Interface\AddOns` (Questie, WhatsTraining, Auctionator, AtlasLootClassic) are the best evidence.

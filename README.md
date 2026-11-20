@@ -89,6 +89,9 @@ tools/extract-db2.js         reads the client's spell tables into tools/forever.
 tools/gen-lua.js             turns tools/forever.json into Data.lua
 tests/engine_test.lua        checks the math against every number published in the guide
 tests/smoke_test.lua         loads the whole addon against a mocked WoW API, including real tooltip text from the game
+tools/run-lua.js             runs and syntax-checks the Lua files in Node (npm test, npm run check)
+.pkgmeta                     release packaging: what the zip leaves out
+CLAUDE.md, .claude/agents/   workflow and subagents for Claude sessions
 ```
 
 ### Probe: can the numbers come from the game?
@@ -118,11 +121,23 @@ node tools/gen-lua.js tools/forever.json Data.lua
 
 The CSVs are downloaded into `tools/db2/` (git-ignored). When this replaced the earlier data, all 424 ranks came out identical.
 
-Run the tests from the repository root with any Lua 5.1+ interpreter:
+### Tests and workflow
+
+The tests run in Node, with nothing else to install:
 
 ```
-lua tests/engine_test.lua
-lua tests/smoke_test.lua
+npm install
+npm test
 ```
+
+`npm run check` checks every Lua file's syntax. Any Lua 5.1+ interpreter also works, run from the repository root: `lua tests/engine_test.lua` and `lua tests/smoke_test.lua`.
+
+Each task gets its own git branch, merged into `main` when it is done. `CLAUDE.md` describes the workflow for Claude sessions, and the subagents in `.claude/agents/` help with it:
+
+- `forever-api-scout` checks how addons installed for Forever use an API.
+- `lua-reviewer` reviews a branch before it is merged.
+- `probe-analyst` reads `/dr probe` reports.
+
+`.pkgmeta` keeps the development files out of the release zip: `tests/`, `tools/`, `CLAUDE.md`, `package.json` and everything starting with a period.
 
 Spell data: the WoW Forever client, via [wago.tools](https://wago.tools). The 5%-per-level penalty rule: the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro (guide by Vektor; measurements by Whiteleaf, DoubleZug and holypalaswe).
