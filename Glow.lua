@@ -473,21 +473,24 @@ local function UpdateNow()
     ResetStatus() -- the bars are scanned only when /dr helper asks (StatusText)
     return
   end
+  -- The bars are scanned in a form too: the slot memory stays current for
+  -- when you shift out in a fight, and /dr health counts the ranks.
+  local heals, count = HealsOnBars()
+  local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
+  diag.combat = okCombat and combat or "?"
   if not ns.db.glowInForms and Shapeshifted() then
     ClearAll()
-    ResetStatus()
     lastReason, diag.mode = "form", "hidden in a form"
+    diag.unit, diag.reason, diag.maxHealth = "-", "form", "-"
+    lastCounts.heals, lastCounts.lit, lastCounts.curved = count, 0, 0
     return
   end
 
-  local heals, count = HealsOnBars()
   local unit, missing, reason, hiddenUnit, maxHealth = ns.HealTarget()
   lastReason = reason
   diag.unit = tostring(unit or hiddenUnit or "-")
   diag.reason = tostring(reason or "missing")
   diag.maxHealth = tostring(maxHealth or "-")
-  local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
-  diag.combat = okCombat and combat or "?"
   diag.mode = missing and "direct" or "none"
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
@@ -639,11 +642,8 @@ end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
-  -- With the glow off, or hidden in a form, the bars are not scanned on
-  -- updates: count them now.
-  if (state == "off" or lastReason == "form") and ns.playerClass then
-    lastCounts.heals = select(2, HealsOnBars())
-  end
+  -- With the glow off the bars are not scanned on updates: count them now.
+  if state == "off" and ns.playerClass then lastCounts.heals = select(2, HealsOnBars()) end
   local text = ("Glow: %s. %d default action buttons and %d from bar addons found, %d heal ranks on them"):format(
     state, sources.default, sources.library, lastCounts.heals)
   if state == "on" and lastReason == "form" then

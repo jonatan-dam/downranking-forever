@@ -1294,6 +1294,25 @@ output = {}
 SlashCmdList.DOWNRANKFOREVER("helper")
 check(logged("Hidden while you are shapeshifted") and logged("3 heal ranks on them"),
   "/dr helper says the glow hides in forms, and still counts the ranks")
+check(ns.Glow.BarLines()[1]:find("^bars: 3 heal ranks") and ns.Glow.DebugText():find("^glow: hidden in a form, unit %- %(form%)"),
+  "/dr health counts the ranks in a form too, got " .. ns.Glow.BarLines()[1] .. " / " .. ns.Glow.DebugText())
+do
+  -- Bars changed in a form are read again: shifting out in a fight where
+  -- the game refuses the slots, the glow goes by the new bars.
+  actions[1] = { "spell", hw3.id }
+  eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+  world.combat = true
+  local realInfo = GetActionInfo
+  GetActionInfo = function() error("not in combat") end
+  world.form = nil
+  eventFrame:Fire("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+  check(litButtons() == "1,2", "out of the form in a fight, the slots changed in the form count, got " .. litButtons())
+  GetActionInfo = realInfo
+  actions[1] = { "spell", hw1.id }
+  world.combat, world.form = false, 1
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(litButtons() == "", "back in the form, hidden again, got " .. litButtons())
+end
 local formsBox = frame.helperDropdown.menuEntries[5]
 check(formsBox.checkbox and not formsBox.isSelected(), "the helper dropdown has the forms checkbox, unticked")
 formsBox.select()
