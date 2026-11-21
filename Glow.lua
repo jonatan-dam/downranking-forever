@@ -47,6 +47,7 @@ local diag = {
   mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
   curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil,
 }
+local seenSlots = {} -- [slot] = the button it was on, for slots seen holding a heal rank
 
 ---------------------------------------------------------------------------
 -- Buttons
@@ -195,6 +196,7 @@ local function HealsOnBars()
     local spellID = slot and ns.ActionSpellID(slot)
     local rank = spellID and ns.BySpellID[spellID]
     if rank and rank.spell.kind == "heal" and rank.spell.class == ns.playerClass then
+      seenSlots[slot] = button
       local byRank = found[rank.spell] or {}
       found[rank.spell] = byRank
       if not byRank[rank] then
@@ -441,6 +443,39 @@ function Glow.DebugText()
     diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved,
     diag.curveRefusals, diag.alphaRefusals, diag.noOverlay,
     diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "")
+end
+
+-- What the game says about an action slot: type, ID and subtype, each one
+-- "secret" when hidden.
+local function DescribeAction(slot)
+  local results = { pcall(GetActionInfo, slot) }
+  if not results[1] then return "error: " .. tostring(results[2]) end
+  local function value(v)
+    if issecretvalue then
+      local ok, secret = pcall(issecretvalue, v)
+      if not ok or secret then return "secret" end
+    end
+    return tostring(v)
+  end
+  return ("%s %s %s"):format(value(results[2]), value(results[3]), value(results[4]))
+end
+
+-- For /dr health: the heal ranks found on visible buttons, and for a few
+-- slots seen holding a heal rank, what the game says about them and their
+-- button now (a druid form, or a hidden action bar, would show here).
+function Glow.BarLines()
+  local lines = { ("bars: %d heal ranks on visible buttons at this update"):format(lastCounts.heals) }
+  local shown = 0
+  for slot, button in pairs(seenSlots) do
+    if shown >= 4 then break end
+    shown = shown + 1
+    local name = button.GetName and button:GetName() or "?"
+    lines[#lines + 1] = ("slot %d, seen with a heal on %s: action now %s; %s visible %s, shows slot %s"):format(
+      slot, tostring(name), DescribeAction(slot), tostring(name), ns.Describe(button.IsVisible, button),
+      tostring(ButtonSlot(button)))
+  end
+  if shown == 0 then lines[#lines + 1] = "no slot with a heal rank seen since login" end
+  return lines
 end
 
 function Glow.StatusText()

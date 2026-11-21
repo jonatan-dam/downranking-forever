@@ -333,6 +333,7 @@ local function Describe(fn, ...)
   if value == nil then return "nil" end
   return tostring(value)
 end
+ns.Describe = Describe
 
 -- Asks for each health-related value on its own, to see which ones the game
 -- hides from addons and when. The last 10 checks are saved in
@@ -342,6 +343,7 @@ function ns.HealthCheck()
   local targetExists = Describe(UnitExists, "target")
   local lines = {
     "in combat: " .. Describe(InCombatLockdown),
+    "shapeshift form: " .. Describe(GetShapeshiftForm) .. " (0 is none)",
     ("hiding API: issecretvalue %s, C_Secrets %s"):format(issecretvalue and "yes" or "no", secrets and "yes" or "no"),
     ("target: exists %s, can assist %s, is you %s, in party %s, in raid %s"):format(targetExists,
       Describe(UnitCanAssist, "player", "target"), Describe(UnitIsUnit, "target", "player"),
@@ -368,13 +370,15 @@ function ns.HealthCheck()
   -- Saved before the glow's part, so a problem there cannot lose the rest.
   local entry = ns.SaveCheck("health", lines)
   if ns.Glow then
-    local ok, text = pcall(function()
+    local ok, glowLines = pcall(function()
       ns.Glow.Update() -- what the glow decides right now
-      return ns.Glow.DebugText()
+      local found = { ns.Glow.DebugText() }
+      for _, line in ipairs(ns.Glow.BarLines()) do found[#found + 1] = line end
+      return found
     end)
-    local line = ok and text or ("glow record failed: " .. tostring(text))
-    lines[#lines + 1] = line
-    ns.SaveCheck(nil, { line }, entry)
+    if not ok then glowLines = { "glow record failed: " .. tostring(glowLines) } end
+    for _, line in ipairs(glowLines) do lines[#lines + 1] = line end
+    ns.SaveCheck(nil, glowLines, entry)
   end
   return lines
 end

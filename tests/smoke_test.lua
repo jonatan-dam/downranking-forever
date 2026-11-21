@@ -72,6 +72,7 @@ function Mock:SetShown(shown)
 end
 function Mock:IsShown() return self.shown end
 function Mock:IsVisible() return self.shown end
+function Mock:GetName() return self.name end
 function Mock:SetText(text)
   assert(text == nil or type(text) == "string" or type(text) == "number", "SetText got " .. type(text))
   self.text = text
@@ -1048,8 +1049,16 @@ local function savedOf(kind)
   return found
 end
 local healthSaved = savedOf("health")
-check(#healthSaved == 1 and healthSaved[1].lines[#healthSaved[1].lines]:find("^glow: curves"),
-  "and saves it, with the glow's record last")
+local savedText = healthSaved[1] and table.concat(healthSaved[1].lines, "\n") or ""
+check(#healthSaved == 1 and savedText:find("\nglow: curves") and savedText:find("\nbars: 3 heal ranks on visible buttons")
+  and savedText:find("shapeshift form: "), "and saves it, with the glow's record and the bars")
+check(savedText:find("slot %d, seen with a heal on ActionButton%d: action now spell %d+ nil; ActionButton%d visible true"),
+  "the bar lines say what each heal slot holds, got " .. savedText)
+-- In combat the game might hide what a slot holds: that shows as secret.
+local curveHidingNow = issecretvalue
+issecretvalue = function(value) return value == hw1.id or curveHidingNow(value) end
+check(table.concat(ns.Glow.BarLines(), "\n"):find("action now spell secret"), "a hidden action slot shows as secret")
+issecretvalue = curveHidingNow
 output = {}
 SlashCmdList.DOWNRANKFOREVER("helper")
 check(#savedOf("helper") >= 1 and savedOf("helper")[#savedOf("helper")].lines[2]:find("^glow: "),
