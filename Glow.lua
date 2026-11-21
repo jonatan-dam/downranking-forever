@@ -41,6 +41,12 @@ local pending = false
 local lastCounts = { heals = 0, lit = 0, curved = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
+-- What the last update decided, and what the game refused since login, for
+-- /dr helper and /dr health.
+local diag = {
+  mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
+  curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil,
+}
 
 ---------------------------------------------------------------------------
 -- Buttons
@@ -132,7 +138,10 @@ end
 -- only stored and passed on, never compared.
 local function SetGlow(button, show, alpha)
   local overlay = show and Overlay(button) or overlays[button]
-  if not overlay then return false end
+  if not overlay then
+    if show then diag.noOverlay = diag.noOverlay + 1 end
+    return false
+  end
   if not show then
     if overlay:IsShown() then
       if overlay.pulse then overlay.pulse:Stop() end
@@ -140,7 +149,12 @@ local function SetGlow(button, show, alpha)
     end
     return true
   end
-  if not pcall(overlay.SetAlpha, overlay, alpha) then pcall(overlay.SetAlpha, overlay, 0) end
+  local ok, err = pcall(overlay.SetAlpha, overlay, alpha)
+  if not ok then
+    diag.alphaRefusals = diag.alphaRefusals + 1
+    diag.lastRefusal = "alpha: " .. tostring(err)
+    pcall(overlay.SetAlpha, overlay, 0)
+  end
   overlay.gameAlpha = alpha -- read by the tests only: in game it is hidden
   if not overlay:IsShown() then
     overlay:Show()
@@ -306,6 +320,8 @@ end
 local function GameAlpha(unit, curve)
   local ok, alpha = pcall(UnitHealthPercent, unit, false, curve)
   if ok and type(alpha) == "number" then return alpha end
+  diag.curveRefusals = diag.curveRefusals + 1
+  diag.lastRefusal = "curve: " .. (ok and ("gave " .. type(alpha)) or tostring(alpha))
   return 0
 end
 
@@ -324,8 +340,14 @@ local function UpdateNow()
   end
 
   local heals, count = HealsOnBars()
-  local _, missing, reason, hiddenUnit, maxHealth = ns.HealTarget()
+  local unit, missing, reason, hiddenUnit, maxHealth = ns.HealTarget()
   lastReason = reason
+  diag.unit = tostring(unit or hiddenUnit or "-")
+  diag.reason = tostring(reason or "missing")
+  diag.maxHealth = tostring(maxHealth or "-")
+  local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
+  diag.combat = okCombat and combat or "?"
+  diag.mode = missing and "direct" or "none"
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
   if missing then
@@ -336,6 +358,7 @@ local function UpdateNow()
       end
     end
   elseif reason == "hidden" and hiddenUnit and maxHealth and maxHealth > 0 and CurvesAvailable() then
+    diag.mode = "curves"
     for spell, ranks in pairs(heals) do
       local bands = Glow.Bands(Candidates(Analysis(spell), ranks), maxHealth)
       for res, intervals in pairs(bands) do
@@ -408,6 +431,16 @@ end
 function Glow.TestAlpha(button)
   local overlay = overlays[button]
   if overlay and overlay:IsShown() then return overlay.gameAlpha end
+end
+
+-- One line on what the glow last decided and what the game refused.
+function Glow.DebugText()
+  if not ns.HelperOn("glow") then diag.mode = "off" end
+  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves; since login %d curve"
+    .. " and %d brightness refusals, %d buttons without an overlay%s"):format(
+    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved,
+    diag.curveRefusals, diag.alphaRefusals, diag.noOverlay,
+    diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "")
 end
 
 function Glow.StatusText()

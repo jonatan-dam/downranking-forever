@@ -22,7 +22,9 @@ The game does not let an addon choose what you cast: casting must come from your
   - It updates live, also in combat.
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
   - Each direct heal on your bars gets its own glow; heals over time are left out.
-  - The heal goes to your friendly target, or to you when you have none. Health is exact only for you and your group, so a friendly player outside your group gets no glow.
+  - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
+  - In Forever any friendly target works, as long as the game shows its maximum health.
+  - On clients that show health directly, only you and your group do, because other players' health is only a percentage there.
 - **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
   - No modifier casts the best rank for mana.
   - Shift casts the best rank per second.

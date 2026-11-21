@@ -273,34 +273,35 @@ local function KnownNumber(value)
   if type(value) == "number" then return value end
 end
 
+-- The unit a heal lands on, and whether the game reports its health exactly
+-- (yourself and your group; older clients give others only a percentage).
 local function HealUnit()
   if UnitExists("target") and UnitCanAssist("player", "target") then
-    if UnitIsUnit("target", "player") then return "player" end
-    -- Health is exact only for yourself and your group.
-    if UnitInParty("target") or UnitInRaid("target") then return "target" end
-    return nil
+    if UnitIsUnit("target", "player") then return "player", true end
+    return "target", (UnitInParty("target") or UnitInRaid("target")) and true or false
   end
-  -- Without a friendly target, a heal goes to you. (The game's self-cast
-  -- setting is not checked: in Forever it reads as off while heals still land
-  -- on you.)
-  return "player"
+  -- Without a friendly target, or with an enemy targeted, a heal goes to you.
+  -- (The game's self-cast setting is not checked: in Forever it reads as off
+  -- while heals still land on you.)
+  return "player", true
 end
 
 -- The unit your heal would land on ("player" or "target") and how much
 -- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
 -- "full". When hidden, also the unit and, if the game shows it, its maximum
--- health: Forever hides current health even out of combat, but not your
--- maximum, and the glow can still work from those (see Glow.lua).
+-- health: Forever hides current health even out of combat, but not every
+-- maximum, and the glow can still work from those (see Glow.lua). That works
+-- for any friendly target, in your group or not: the game evaluates it.
 function ns.HealTarget()
   local ok, unit, missing, reason, maxKnown = pcall(function()
-    local unit = HealUnit()
+    local unit, exact = HealUnit()
     if not unit then return nil, nil, "unknown" end
     if UnitIsDeadOrGhost(unit) then return nil, nil, "dead" end
     local health, healthHidden = KnownNumber(UnitHealth(unit))
     local maxHealth, maxHidden = KnownNumber(UnitHealthMax(unit))
     if healthHidden or maxHidden then return unit, nil, "hidden", maxHealth end
-    if not health or not maxHealth then return nil, nil, "unknown" end
+    if not exact or not health or not maxHealth then return nil, nil, "unknown" end
     return unit, maxHealth - health
   end)
   if not ok then
@@ -364,6 +365,10 @@ function ns.HealthCheck()
   local unit, missing, reason = ns.HealTarget()
   lines[#lines + 1] = "the addon reads: "
     .. (unit and (unit .. " missing " .. ns.Round(missing)) or ("nothing (" .. tostring(reason) .. ")"))
+  if ns.Glow then
+    ns.Glow.Update() -- what the glow decides right now
+    lines[#lines + 1] = ns.Glow.DebugText()
+  end
 
   local checks = ns.db.healthChecks or {}
   ns.db.healthChecks = checks
@@ -518,6 +523,7 @@ function ns.PrintHelperStatus()
   end
   ns.Print(("helper: %s (/dr helper glow||macro||both||off)"):format(ns.db.helper))
   DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.StatusText())
+  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.DebugText())
   DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Macros.StatusText())
 end
 

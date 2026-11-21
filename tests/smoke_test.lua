@@ -158,13 +158,13 @@ local world = { combat = false, target = true, health = 740, maxHealth = 1000, s
 function InCombatLockdown() return world.combat end
 function IsShiftKeyDown() return true end
 function UnitExists(unit) return unit == "target" and world.target end
-function UnitCanAssist() return true end
+function UnitCanAssist() return world.friendly ~= false end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return true end
 function UnitIsUnit(a, b)
   return world.selfTarget == true and ((a == "target" and b == "player") or (a == "player" and b == "target"))
 end
-function UnitInParty() return true end
+function UnitInParty() return world.inGroup ~= false end
 function UnitInRaid() return nil end
 function UnitHealth() return world.health end
 function UnitHealthMax() return world.maxHealth end
@@ -1011,6 +1011,37 @@ check(alphas() == "0,1,0", "a health event asks the game again, got " .. alphas(
 world.target = false -- no target: your own health, hidden the same way
 eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
 check(alphas() == "0,1,0", "no target: the curves follow your own health, got " .. alphas())
+world.target = true
+
+-- An enemy targeted: the heal goes to you, so the curves follow your health.
+world.friendly = false
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "enemy target: the curves follow your own health, got " .. alphas())
+check(ns.Glow.DebugText():find("^glow: curves, unit player %(hidden%), max health 1000"),
+  "the glow's record shows the curves on you, got " .. ns.Glow.DebugText())
+world.friendly = true
+
+-- A friendly target outside your group: the game evaluates the curves, so it glows too.
+world.inGroup = false
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "friendly target outside the group: curves, got " .. alphas())
+check(ns.Glow.DebugText():find("unit target %(hidden%)"), "the record shows the target")
+world.inGroup = true
+
+-- A curve the game refuses is counted, with its error.
+local realPercent = UnitHealthPercent
+UnitHealthPercent = function() error("not allowed here") end
+ns.Glow.Request()
+check(alphas() == "0,0,0" and ns.Glow.DebugText():find("3 curve and 0 brightness refusals")
+  and ns.Glow.DebugText():find("last: curve: .*not allowed here"), "refusals are recorded, got " .. ns.Glow.DebugText())
+UnitHealthPercent = realPercent
+ns.Glow.Request()
+check(alphas() == "0,1,0", "the glow comes back")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("glow: curves"), "/dr health includes the glow's record")
+check(#ns.db.healthChecks == 1, "and saves it")
+ns.db.healthChecks = nil
 world.target = true
 eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
 local made = curvesMade
