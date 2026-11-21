@@ -641,6 +641,13 @@ check(ns.db.rankMode == "level", "/dr mode level")
 SlashCmdList.DOWNRANKFOREVER("mode known")
 SlashCmdList.DOWNRANKFOREVER("nonsense words")
 check(logged("unknown command or spell"), "unknown input is reported")
+-- Typed text is echoed as typed: "|" is doubled, so it cannot start a colour,
+-- link or texture escape code in the chat line.
+check(ns.Quote("a|cffff0000b|r") == '"a||cffff0000b||r"', "ns.Quote doubles |")
+check(ns.Quote("a||b") == '"a||b"', "ns.Quote keeps a | the chat box already escaped as one")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("|Hspell:1|h[x]|h")
+check(logged('"||Hspell:1||h%[x%]||h"') and not logged('"|H'), "unknown input is echoed with | doubled")
 
 -- on/off set a setting instead of toggling it; arguments ignore case.
 SlashCmdList.DOWNRANKFOREVER("tooltip on")
@@ -929,6 +936,41 @@ local deathName = ns.Macros.NameFor(death)
 check(deathName == "DR Слово2", "a clash gets a digit, got " .. tostring(deathName))
 ns.charDB.macros.swp = nil
 check(ns.Macros.Name(fakeSpell("hf", "Святой огонь")) == "DR Святой", "no trailing space")
+
+-- Only a plain client name reaches macro text. A line break would add a line
+-- (such as /run) to the macro and "|" starts an escape code, so such a name,
+-- or an empty one, falls back to the data's name.
+local realGetSpellName = C_Spell.GetSpellName
+for _, bad in ipairs({ "Heal\n/run print(1)", "Heal\r/run print(1)", "Heal|cffff0000", "Heal\0", "" }) do
+  C_Spell.GetSpellName = function() return bad end
+  check(ns.GetSpellName(fakeSpell("plain", "Healing Wave")) == "Healing Wave",
+    ("the client name %q falls back to the data's name"):format(bad))
+end
+for _, good in ipairs({ "Onde de soins", "Слово Тьмы: Боль", "治疗波" }) do
+  C_Spell.GetSpellName = function() return good end
+  check(ns.GetSpellName(fakeSpell("plain", "Healing Wave")) == good, "the plain client name " .. good .. " is used")
+end
+local realIsSecret = issecretvalue
+issecretvalue = function(value) return value == "Hidden" end
+C_Spell.GetSpellName = function() return "Hidden" end
+check(ns.GetSpellName(fakeSpell("plain", "Healing Wave")) == "Healing Wave", "a hidden client name falls back")
+issecretvalue = realIsSecret
+-- The client's word for "Rank" goes into macro text too.
+local realRank = RANK
+for _, bad in ipairs({ "Rank\n/run print(1)", "Rang|r", "", 7 }) do
+  RANK = bad
+  check(ns.RankLabel({ rank = 2 }) == "Rank 2", ("the rank word %q falls back to Rank"):format(tostring(bad)))
+end
+RANK = "Ранг"
+check(ns.RankLabel({ rank = 2 }) == "Ранг 2", "a plain rank word is used")
+RANK = realRank
+C_Spell.GetSpellName = function() return "Heal\n/run print(1)" end
+local tricky = fakeSpell("tricky", "Healing Wave")
+local trickyRes = { rank = { rank = 1, spell = tricky }, available = true, verdict = "best" }
+local trickyBody = ns.Macros.Body(tricky, { best = trickyRes, results = { trickyRes } })
+check(trickyBody == "#showtooltip\n/cast Healing Wave(Rank 1)", "macro text holds no line from a spell name, got "
+  .. tostring(trickyBody))
+C_Spell.GetSpellName = realGetSpellName
 
 -- Macro text over the game's 255 characters falls back to the best rank alone.
 local long = fakeSpell("long", string.rep("Heal ", 30))
@@ -1525,6 +1567,24 @@ DownrankForeverDB = 42
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 check(type(ns.db) == "table" and ns.db == DownrankForeverDB and ns.db.tooltip == true,
   "a saved variable that is not a table is replaced")
+
+-- Saved macro names are kept only if the addon could have made them: "DR "
+-- and at most 16 bytes of plain text. Another name could be one of the
+-- player's own macros, which the addon would then rewrite or delete.
+DownrankForeverCharDB = { macros = {
+  ["healing-wave"] = "DR Healing Wave", regrowth = true, swp = "DR Слово Т",
+  ["flash-heal"] = "MyMacro", heal = "DR |cffff0000x", renew = "DR Renew\n/run x",
+  ["lesser-heal"] = "DR name too long!", [5] = "DR Five", rejuvenation = "",
+} }
+eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
+local keptNames = ns.charDB.macros
+check(keptNames["healing-wave"] == "DR Healing Wave" and keptNames.regrowth == true and keptNames.swp == "DR Слово Т",
+  "saved macro names the addon makes are kept")
+local dropped = {}
+for _, key in ipairs({ "flash-heal", "heal", "renew", "lesser-heal", 5, "rejuvenation" }) do
+  if keptNames[key] ~= nil then dropped[#dropped + 1] = tostring(key) end
+end
+check(#dropped == 0, "saved macro names the addon would not make are dropped, kept: " .. table.concat(dropped, ", "))
 
 -- Nothing went wrong behind the addon's error handling, beyond the
 -- deliberate test errors.

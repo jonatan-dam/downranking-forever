@@ -1,5 +1,9 @@
 # Runs the tests (engine and smoke test, Lua in Node) and the Lua syntax
 # check on every push and pull request.
+#
+# Hardened (CLAUDE.md, "Security"): the token can only read, the action is
+# pinned to a commit, checkout keeps no credentials and npm runs no install
+# scripts. Pull requests from forks run without any secrets.
 name: Tests
 
 on:
@@ -8,11 +12,16 @@ on:
       - "**"
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - run: npm ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run check

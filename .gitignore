@@ -1,2 +1,5 @@
 tools/db2/
 node_modules/
+# Secrets for running the packager locally. The packager runs this file as
+# shell code, so it must never be committed.
+.env

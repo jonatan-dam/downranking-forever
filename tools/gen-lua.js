@@ -9,18 +9,32 @@ if (!inFile || !outFile) {
 }
 const data = JSON.parse(fs.readFileSync(inFile, 'utf8'));
 
-const luaStr = (s) => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+// Names come from the client's tables, downloaded from wago.tools. In the
+// game they go into macro text and the chat box, where a line break starts a
+// new macro line and "|" starts an escape code. A string with a control
+// character or "|" stops the build instead of reaching Data.lua.
+const luaStr = (s) => {
+  s = String(s);
+  if (/[\x00-\x1f\x7f|]/.test(s)) throw new Error('unsafe character in ' + JSON.stringify(s));
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+};
 const num = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) throw new Error('bad number ' + n);
   return String(+n.toFixed(6));
+};
+// Every value written into Data.lua goes through luaStr, num or int, so a
+// hand-edited forever.json cannot put Lua code there.
+const int = (n) => {
+  if (!Number.isInteger(n)) throw new Error('bad whole number ' + JSON.stringify(n));
+  return String(n);
 };
 
 const PART_TYPES = { undefined: 'direct', periodic: 'periodic', absorb: 'absorb' };
 const KINDS = new Set(['heal', 'absorb', 'damage']);
 
 function part(p) {
+  if (!Object.hasOwn(PART_TYPES, String(p.type))) throw new Error('unknown part type ' + p.type);
   const type = PART_TYPES[p.type];
-  if (!type) throw new Error('unknown part type ' + p.type);
   const f = [`type = "${type}"`, `base = ${num(p.base)}`];
   if (p.variance) f.push(`variance = ${num(p.variance)}`);
   if (p.per_level) f.push(`perLevel = ${num(p.per_level)}`);
@@ -29,6 +43,9 @@ function part(p) {
   if (p.chain) f.push(`chain = ${num(p.chain)}`, `jump = ${num(p.jump)}`);
   return `{ ${f.join(', ')} }`;
 }
+
+// Checked once, before it goes into the header comment and DATA_BUILD.
+const buildStr = luaStr(data.builds.forever);
 
 const seen = new Set();
 const lines = [];
@@ -43,12 +60,13 @@ lines.push('--   for periodic), variance (min-max spread / base), perLevel, coef
 lines.push('--   periodic), ticks, chain (targets), jump (multiplier per jump)');
 lines.push('local _, ns = ...');
 lines.push('');
-lines.push(`ns.DATA_BUILD = ${luaStr(data.builds.forever)}`);
+lines.push(`ns.DATA_BUILD = ${buildStr}`);
 lines.push('ns.Spells = {}');
 
 let spellCount = 0;
 let rankCount = 0;
 for (const cls of Object.keys(data.classes)) {
+  if (!/^[a-z]+$/.test(cls)) throw new Error('bad class key ' + JSON.stringify(cls));
   const spells = data.classes[cls];
   if (spells.length === 0) continue;
   lines.push('');
@@ -73,8 +91,8 @@ for (const cls of Object.keys(data.classes)) {
       if (seen.has(r.spell_id)) throw new Error('duplicate spell id ' + r.spell_id);
       seen.add(r.spell_id);
       const f = [
-        `rank = ${r.rank}`, `id = ${r.spell_id}`, `level = ${r.level}`,
-        `maxLevel = ${r.max_level != null ? r.max_level : r.level}`,
+        `rank = ${int(r.rank)}`, `id = ${int(r.spell_id)}`, `level = ${int(r.level)}`,
+        `maxLevel = ${int(r.max_level != null ? r.max_level : r.level)}`,
         `mana = ${num(r.mana)}`, `cast = ${num(r.cast / 1000)}`,
       ];
       if (r.channel) f.push('channel = true');
