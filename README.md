@@ -64,6 +64,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
 | `/dr macro <spell>` | make a modifier macro for that spell and keep it up to date |
 | `/dr macro list` / `/dr macro remove <spell>` | list the macros kept up to date, or delete one |
+| `/dr health` | show which health values the game lets addons read right now; the last 10 checks are saved for the developers |
 | `/dr probe` / `/dr probe <spell>` | record what the game itself reports for each rank (see below) |
 
 `/downrank` works too.

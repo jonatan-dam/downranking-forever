@@ -957,6 +957,20 @@ issecretvalue = nil
 world.health = 740
 ns.Glow.Request()
 
+-- /dr health asks for each value on its own and saves what it found.
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("player: health 740, max 1000, dead false") and logged("the addon reads: target missing 260"),
+  "/dr health lists the values")
+check(logged("target: exists true, can assist true, is you false, in party true"), "/dr health lists the target checks")
+issecretvalue = function(value) return value == 740 end -- only the current health is hidden
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("player: health secret, max 1000") and logged("the addon reads: nothing %(hidden%)"),
+  "/dr health shows which value is hidden")
+issecretvalue = nil
+check(#ns.db.healthChecks == 2 and #ns.db.healthChecks[2].lines >= 5, "the checks are saved")
+
 -- Turning macros off says the kept ones stop updating.
 SlashCmdList.DOWNRANKFOREVER("macro healing wave")
 output = {}

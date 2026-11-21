@@ -313,6 +313,64 @@ function ns.HealTarget()
   return nil, nil, reason or "full"
 end
 
+---------------------------------------------------------------------------
+-- /dr health: what the game tells addons about health
+---------------------------------------------------------------------------
+
+-- One call's answer: "secret" when the game hides it, "error: ..." when the
+-- call fails, "missing" when the client has no such function, else the value.
+local function Describe(fn, ...)
+  if type(fn) ~= "function" then return "missing" end
+  local ok, value = pcall(fn, ...)
+  if not ok then return "error: " .. tostring(value) end
+  if issecretvalue then
+    local checked, secret = pcall(issecretvalue, value)
+    if not checked then return "secret check failed" end
+    if secret then return "secret" end
+  end
+  if value == nil then return "nil" end
+  return tostring(value)
+end
+
+-- Asks for each health-related value on its own, to see which ones the game
+-- hides from addons and when. The last 10 checks are saved in
+-- DownrankForeverDB.healthChecks, written to disk on /reload or logout.
+function ns.HealthCheck()
+  local secrets = C_Secrets
+  local targetExists = Describe(UnitExists, "target")
+  local lines = {
+    "in combat: " .. Describe(InCombatLockdown),
+    ("hiding API: issecretvalue %s, C_Secrets %s"):format(issecretvalue and "yes" or "no", secrets and "yes" or "no"),
+    ("target: exists %s, can assist %s, is you %s, in party %s, in raid %s"):format(targetExists,
+      Describe(UnitCanAssist, "player", "target"), Describe(UnitIsUnit, "target", "player"),
+      Describe(UnitInParty, "target"), Describe(UnitInRaid, "target")),
+  }
+  local units = { "player" }
+  if targetExists ~= "false" and targetExists ~= "nil" then units[2] = "target" end
+  for _, unit in ipairs(units) do
+    local parts = {
+      "health " .. Describe(UnitHealth, unit),
+      "max " .. Describe(UnitHealthMax, unit),
+      "dead " .. Describe(UnitIsDeadOrGhost, unit),
+    }
+    if UnitHealthPercent then parts[#parts + 1] = "percent " .. Describe(UnitHealthPercent, unit) end
+    if UnitHealthMissing then parts[#parts + 1] = "missing " .. Describe(UnitHealthMissing, unit) end
+    if secrets and secrets.ShouldUnitHealthMaxBeSecret then
+      parts[#parts + 1] = "max hidden by rule " .. Describe(secrets.ShouldUnitHealthMaxBeSecret, unit)
+    end
+    lines[#lines + 1] = unit .. ": " .. table.concat(parts, ", ")
+  end
+  local unit, missing, reason = ns.HealTarget()
+  lines[#lines + 1] = "the addon reads: "
+    .. (unit and (unit .. " missing " .. ns.Round(missing)) or ("nothing (" .. tostring(reason) .. ")"))
+
+  local checks = ns.db.healthChecks or {}
+  ns.db.healthChecks = checks
+  table.insert(checks, { time = date and date("%Y-%m-%d %H:%M:%S") or "", lines = lines })
+  while #checks > 10 do table.remove(checks, 1) end
+  return lines
+end
+
 -- Refreshes the open window once after a burst of events (spell data
 -- arriving, buffs, gear). A closed window refreshes when it opens.
 local refreshPending = false
@@ -444,6 +502,7 @@ local function PrintHelp()
       .. ns.db.helper .. "); without a choice it shows their status",
     "/dr macro <spell> - make a macro: no modifier casts the best rank for mana, Shift the best per second, Ctrl a small rank",
     "/dr macro remove <spell> - delete that macro; /dr macro list - the macros kept up to date",
+    "/dr health - show which health values the game lets addons read right now (saved for the developers)",
     "/dr probe [spell] - record what the game reports for each rank, to compare with the addon's data",
   }
   for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
@@ -531,6 +590,10 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       local spell = ns.FindSpellByName(arg)
       if spell then ns.Macros.Create(spell) else ns.Print("unknown spell \"" .. arg .. "\". Type /dr help.") end
     end
+  elseif cmd == "health" then
+    ns.Print("what the game lets addons read about health:")
+    for _, line in ipairs(ns.HealthCheck()) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
+    DEFAULT_CHAT_FRAME:AddMessage("  Saved. Type /reload to write it to SavedVariables\\DownrankForever.lua.")
   elseif cmd == "probe" then
     ns.RunProbe(rest ~= "" and rest or nil)
   else
@@ -565,7 +628,7 @@ local function LoadSettings()
       and type(pos[3]) == "number" and type(pos[4]) == "number") then
     db.position = nil
   end
-  for _, key in ipairs({ "probe", "probeSpells" }) do
+  for _, key in ipairs({ "probe", "probeSpells", "healthChecks" }) do
     if db[key] ~= nil and type(db[key]) ~= "table" then db[key] = nil end
   end
   ns.db = db
