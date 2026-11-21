@@ -66,4 +66,4 @@ For an annotated tag, use the line ending in `^{}`: that is the commit, not the 
 
 ## What the zip holds
 
-`DownrankForever/` with the TOC, its Lua files, `README.md` and `CHANGELOG.md`. `.pkgmeta` leaves out the development files (`tests/`, `tools/`, `CLAUDE.md`, this file, the npm files), and the packager always leaves out files starting with a period (`.github/`, `.claude/`, `.gitignore`).
+`DownrankForever/` with the TOC, its Lua files, `README.md`, `CHANGELOG.md` and `LICENSE`. `.pkgmeta` leaves out the development files (`tests/`, `tools/`, `CLAUDE.md`, this file, the npm files), and the packager always leaves out files starting with a period (`.github/`, `.claude/`, `.gitignore`).
