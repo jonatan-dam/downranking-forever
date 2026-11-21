@@ -177,6 +177,10 @@ Each task gets its own git branch, merged into `main` when it is done. `CLAUDE.m
 - `lua-reviewer` reviews a branch before it is merged.
 - `probe-analyst` reads `/dr probe` reports.
 
-`.pkgmeta` keeps the development files out of the release zip: `tests/`, `tools/`, `CLAUDE.md`, `package.json` and everything starting with a period.
+`.pkgmeta` keeps the development files out of the release zip: `tests/`, `tools/`, `CLAUDE.md`, `RELEASING.md`, the npm files and everything starting with a period.
+
+### Releasing
+
+Pushing a version tag (`v1.0.0`) makes a release: GitHub Actions runs the tests, then the BigWigs packager uploads the zip to CurseForge and to a GitHub release. `RELEASING.md` has the one-time setup and the steps for each release. `CHANGELOG.md` lists the changes for players, newest first; the packager uploads it as the release notes. The tests also run on every push (`.github/workflows/tests.yml`).
 
 Spell data: the WoW Forever client, via [wago.tools](https://wago.tools). The 5%-per-level penalty rule: the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro (guide by Vektor; measurements by Whiteleaf, DoubleZug and holypalaswe).
