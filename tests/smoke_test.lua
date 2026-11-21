@@ -7,8 +7,18 @@ local ns = {}
 local output = {}
 local frames = {}
 
+-- The addon catches errors and reports them instead of failing, so the test
+-- keeps every report for the whole run and checks them at the end.
+local reports = {}       -- chat lines asking to report an error
+local handlerErrors = {} -- messages sent to the game's error handler
+local violations = {}    -- calls the game would refuse (macro changes in combat)
+function geterrorhandler()
+  return function(message) handlerErrors[#handlerErrors + 1] = message end
+end
+
 local function log(text)
   output[#output + 1] = text
+  if text:find("please report it") then reports[#reports + 1] = text end
 end
 
 ---------------------------------------------------------------------------
@@ -151,7 +161,9 @@ function UnitExists(unit) return unit == "target" and world.target end
 function UnitCanAssist() return true end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return true end
-function UnitIsUnit() return false end
+function UnitIsUnit(a, b)
+  return world.selfTarget == true and ((a == "target" and b == "player") or (a == "player" and b == "target"))
+end
 function UnitInParty() return true end
 function UnitInRaid() return nil end
 function UnitHealth() return world.health end
@@ -269,16 +281,27 @@ function GetMacroIndexByName(name)
   end
   return 0
 end
+-- What the game would refuse is recorded (the addon's pcall would hide the error).
+local function refuse(cond, what)
+  if not cond then
+    violations[#violations + 1] = what
+    error(what)
+  end
+end
+local function macroWindowOpen() return MacroFrame ~= nil and MacroFrame:IsVisible() end
 function CreateMacro(name, icon, body, perCharacter)
-  assert(not world.combat, "CreateMacro in combat")
-  assert(perCharacter == true, "macros are made per character")
-  assert(#name <= 16 and #body <= 255, "macro name or text too long")
+  refuse(not world.combat, "CreateMacro in combat")
+  refuse(not macroWindowOpen(), "CreateMacro with the macro window open")
+  refuse(perCharacter == true, "macro not made per character")
+  refuse(#name <= 16 and #body <= 255, "macro name or text too long")
   macros[#macros + 1] = { name = name, icon = icon, body = body }
   return #macros
 end
 function EditMacro(index, name, icon, body)
-  assert(not world.combat, "EditMacro in combat")
-  local macro = assert(macros[index], "no macro " .. tostring(index))
+  refuse(not world.combat, "EditMacro in combat")
+  refuse(not macroWindowOpen(), "EditMacro with the macro window open")
+  local macro = macros[index]
+  refuse(macro ~= nil, "EditMacro on no macro " .. tostring(index))
   macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
   return index
 end
@@ -287,7 +310,8 @@ function GetMacroInfo(index)
   if macro then return macro.name, macro.icon, macro.body end
 end
 function DeleteMacro(index)
-  assert(not world.combat, "DeleteMacro in combat")
+  refuse(not world.combat, "DeleteMacro in combat")
+  refuse(not macroWindowOpen(), "DeleteMacro with the macro window open")
   table.remove(macros, index)
 end
 function PickupMacro(index) log("pickup macro " .. index) end
@@ -515,13 +539,14 @@ check(ns.db.gameNumbers == true and row3.cells.amount.text == "273", "/dr number
 frame.powerBox:Fire("OnEditFocusLost")
 check(frame.modeText.text == "Your spellbook, game numbers", "an unchanged power box keeps the game numbers, got "
   .. tostring(frame.modeText.text))
--- A burst of buff events waits a moment and refreshes the window once.
+-- A burst of buff events waits a moment and refreshes the window once (and
+-- the glow once, out of combat).
 GetSpellBonusHealing = function() return 300 end
 timers.queue = true
 for _ = 1, 3 do eventFrame:Fire("OnEvent", "UNIT_AURA", "player") end
 eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
-check(#timers == 1 and frame.powerBox.text == "200", "buff events wait for one refresh, queued " .. #timers)
-check(flushTimers() == 1 and frame.powerBox.text == "300",
+check(#timers == 2 and frame.powerBox.text == "200", "buff events wait for one window and one glow refresh, queued " .. #timers)
+check(flushTimers() == 2 and frame.powerBox.text == "300",
   "a buff updates the open window's spell power, got " .. tostring(frame.powerBox.text))
 GetSpellBonusHealing = function() return 200 end
 eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
@@ -715,12 +740,20 @@ MacroFrame:Hide()
 check(not hwMacro().body:find("Rank 6"), "edited when the macro window closes, got " .. hwMacro().body)
 MacroFrame = nil
 
--- A macro you delete is not made again behind your back.
+-- Right after login the game may report no macros at all: a missing macro
+-- then is not taken as deleted.
 table.remove(macros, GetMacroIndexByName("DR Healing Wave"))
+check(#macros == 0, "no macros left")
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "with no macros loaded, a missing macro stays kept")
+
+-- A macro you delete is not made again behind your back.
+macros[1] = { name = "Mount", icon = 1, body = "/cast Ghost Wolf" } -- one of your own
 output = {}
 eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
 check(ns.charDB.macros["healing-wave"] == nil and logged("was deleted"), "a deleted macro is no longer kept")
 check(GetMacroIndexByName("DR Healing Wave") == 0, "and is not made again")
+table.remove(macros, 1)
 
 SlashCmdList.DOWNRANKFOREVER("macro healing wave")
 check(GetMacroIndexByName("DR Healing Wave") > 0, "made again on request")
@@ -781,18 +814,26 @@ ns.Glow.Invalidate()
 check(litButtons() == "2", "the glow recovers")
 
 -- One failing event handler does not stop the next one.
-local handlerErrors = {}
-geterrorhandler = function()
-  return function(message) handlerErrors[#handlerErrors + 1] = message end
-end
+local errorsBefore = #handlerErrors
 local secondRan = 0
+output = {}
 ns.OnEvent("DRF_TEST_EVENT", function() error("first handler fails") end)
 ns.OnEvent("DRF_TEST_EVENT", function() secondRan = secondRan + 1 end)
 eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
 eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
-check(secondRan == 2 and #handlerErrors == 1 and handlerErrors[1]:find("first handler fails"),
+check(secondRan == 2 and #handlerErrors == errorsBefore + 1 and handlerErrors[#handlerErrors]:find("first handler fails"),
   "a failing handler is reported once and the next handler still runs")
-geterrorhandler = nil
+check(logged("error, please report it: .*first handler fails"), "and the report shows in chat")
+
+-- An error while reading health is reported, not taken for hidden health.
+local realDead = UnitIsDeadOrGhost
+UnitIsDeadOrGhost = function() error("health reading broke") end
+local _, _, why = ns.HealTarget()
+check(why == "unknown" and logged("please report it: .*health reading broke"), "a health bug is reported, got " .. tostring(why))
+UnitIsDeadOrGhost = function() error("attempt to compare a secret value") end
+_, _, why = ns.HealTarget()
+check(why == "hidden", "a hidden value in a test counts as hidden health, got " .. tostring(why))
+UnitIsDeadOrGhost = realDead
 
 -- Macros name trained ranks only, even when /dr mode counts every rank up to your level.
 SlashCmdList.DOWNRANKFOREVER("mode level")
@@ -839,6 +880,82 @@ local longBest, longFast = fakeRes(2, "best"), fakeRes(3, "fastest")
 local longBody = ns.Macros.Body(long, { best = longBest, fastest = longFast, results = { fakeRes(1, "keep"), longBest, longFast } })
 check(#longBody <= 255 and not longBody:find("mod:") and longBody:find("%(Rank 2%)$"),
   "long macro text keeps only the best rank")
+
+-- Removing a spell's macro never deletes another spell's macro with the same cut name.
+ns.charDB.macros.swp = "DR Слово Т"
+macros[1] = { name = "DR Слово Т", icon = 1, body = "/cast Pain" }
+output = {}
+ns.Macros.Remove(death)
+check(GetMacroIndexByName("DR Слово Т") == 1 and ns.charDB.macros.swp == "DR Слово Т" and logged("there is no macro for"),
+  "removing Death leaves Pain's macro alone")
+ns.charDB.macros.swp = nil
+table.remove(macros, 1)
+
+-- A macro saved as true by an early test version gets its name at login.
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+ns.charDB.macros["healing-wave"] = true
+eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "an old saved entry is upgraded, got "
+  .. tostring(ns.charDB.macros["healing-wave"]))
+
+-- Removing waits while the macro window is open.
+MacroFrame = NewObject("Frame", "MacroFrame")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") > 0 and logged("close the macro window first"),
+  "no macro deleted while the macro window is open")
+MacroFrame:Hide()
+MacroFrame = nil
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") == 0, "removed once the window is closed")
+
+-- The glow skips a rank on your bars that you have not trained.
+local hw6Button = NewObject("CheckButton", "ActionButton4")
+hw6Button.action, actions[4], barButtons[4] = 4, { "spell", hw6.id }, hw6Button
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- rescans the bars
+world.health = 100 -- missing 900: none covers it; the biggest trained rank is rank 5
+ns.Glow.Invalidate()
+check(litButtons() == "3", "an untrained rank on the bars is never lit, got " .. litButtons())
+hw6Button:Hide()
+actions[4], barButtons[4] = nil, nil
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+
+-- Targeting yourself counts as you.
+world.health, world.selfTarget = 740, true
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw1.id })
+check(table.concat(GameTooltip.lines, "\n"):find("You are missing 260"), "targeting yourself: the tooltip speaks of you")
+GameTooltip:Fire("OnTooltipCleared")
+world.selfTarget = false
+
+-- What changes the amounts brings the glow up to date; unrelated spell data does not.
+world.health = 700 -- missing 300: rank 5 now; rank 3 covers it with a 20% talent
+ns.Glow.Invalidate()
+check(litButtons() == "3", "300 missing: rank 5")
+probe.talent = 1.2
+eventFrame:Fire("OnEvent", "SPELL_DATA_LOAD_RESULT", 12345, true)
+check(litButtons() == "3", "data for an unrelated spell changes nothing")
+eventFrame:Fire("OnEvent", "SPELL_DATA_LOAD_RESULT", hw3.id, true)
+check(litButtons() == "2", "data for one of your ranks refreshes the glow, got " .. litButtons())
+probe.talent = 1
+eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+check(litButtons() == "3", "a gear change refreshes the glow, got " .. litButtons())
+probe.talent = 1.2
+SlashCmdList.DOWNRANKFOREVER("numbers game")
+check(litButtons() == "2", "/dr numbers refreshes the glow, got " .. litButtons())
+probe.talent = 1
+SlashCmdList.DOWNRANKFOREVER("mode known")
+check(litButtons() == "3", "/dr mode refreshes the glow, got " .. litButtons())
+
+-- /dr helper says when the game hides health.
+issecretvalue = function() return true end
+ns.Glow.Request()
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("hides that health"), "/dr helper says health is hidden")
+issecretvalue = nil
+world.health = 740
+ns.Glow.Request()
 
 -- Turning macros off says the kept ones stop updating.
 SlashCmdList.DOWNRANKFOREVER("macro healing wave")
@@ -1055,6 +1172,25 @@ DownrankForeverDB = 42
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 check(type(ns.db) == "table" and ns.db == DownrankForeverDB and ns.db.tooltip == true,
   "a saved variable that is not a table is replaced")
+
+-- Nothing went wrong behind the addon's error handling, beyond the
+-- deliberate test errors.
+local expected = { "test failure", "first handler fails", "health reading broke" }
+local function isExpected(message)
+  for _, text in ipairs(expected) do
+    if message:find(text, 1, true) then return true end
+  end
+  return false
+end
+for _, message in ipairs(reports) do
+  check(isExpected(message), "unexpected error report: " .. message)
+end
+for _, message in ipairs(handlerErrors) do
+  check(isExpected(message), "unexpected error: " .. message)
+end
+for _, what in ipairs(violations) do
+  check(false, "the game would refuse: " .. what)
+end
 
 print(failures == 0 and "smoke test passed" or (failures .. " smoke failures"))
 os.exit(failures == 0 and 0 or 1)

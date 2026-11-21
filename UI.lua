@@ -530,6 +530,7 @@ function UI.Refresh()
   -- The macro for this spell, from your trained ranks as they are now.
   -- Missing until a full restart loads the helpers' files.
   local macros = ns.Macros
+  frame.helperDropdown:SetShown(ns.HelpersLoaded())
   frame.macroButton:SetShown(macros ~= nil)
   frame.macroText:SetShown(macros ~= nil)
   if not macros then return end

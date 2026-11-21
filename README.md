@@ -27,6 +27,8 @@ The game does not let an addon choose what you cast: casting must come from your
   - Shift casts the best rank per second.
   - Ctrl casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect. It is Ctrl rather than Alt because Alt is the game's self-cast key.
 
+  Clicking the macro works with any modifier. If you bind it to a key, avoid number keys you also use with Shift or Ctrl: by default Shift+1 to 6 switch action bar pages and Ctrl+1 to 0 press pet buttons, and the game uses those bindings before the macro sees the modifier. Either bind the macro to another key, or clear those bindings in Key Bindings.
+
   The macro only ever names ranks you have trained. The addon rewrites it as you train ranks, level and change gear. The game only allows that out of combat, and the addon also waits while the macro window is open, so a change can wait for the fight to end or for the window to close. If you delete the macro yourself, the addon stops keeping it rather than making it again. While the helper setting leaves macros off, your macros stay on your bars but are not updated.
 
 After updating to a version with new files, restart the game fully: a `/reload` does not load new addon files. `/dr helper` says so if they are missing.

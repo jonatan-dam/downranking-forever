@@ -194,6 +194,13 @@ local function UpdateOne(spell, name)
   return "ok"
 end
 
+-- True once the game reports any macro. Right after login the client may
+-- not have loaded them, and every kept macro would then look deleted.
+local function MacrosLoaded()
+  local ok, account, character = pcall(GetNumMacros)
+  return ok and ((tonumber(account) or 0) + (tonumber(character) or 0)) > 0
+end
+
 function Macros.UpdateAll()
   requested = false
   local char = ns.charDB
@@ -203,13 +210,26 @@ function Macros.UpdateAll()
     return
   end
   pending = false
+  local loaded = MacrosLoaded()
   for key, name in pairs(char.macros) do
     local spell = OwnSpell(key)
-    if spell and UpdateOne(spell, name) == "missing" then
+    if spell and UpdateOne(spell, name) == "missing" and loaded then
       -- You deleted it: do not make it again behind your back.
       char.macros[key] = nil
       ns.Print(("the macro %s was deleted, so it is no longer kept up to date. /dr macro %s makes it again.")
         :format(name, ns.GetSpellName(spell):lower()))
+    end
+  end
+end
+
+-- An early test version saved true instead of the macro's name.
+local function UpgradeSaved()
+  local char = ns.charDB
+  if not char then return end
+  for key, name in pairs(char.macros) do
+    if name == true then
+      local spell = OwnSpell(key)
+      char.macros[key] = spell and Macros.Name(spell) or nil
     end
   end
 end
@@ -305,6 +325,16 @@ function Macros.Remove(spell)
   end
   local kept = Kept()[spell.key]
   local name = kept or Macros.Name(spell)
+  -- Without a macro of its own, this spell's usual name may belong to another
+  -- spell's macro (cut names can clash): never delete that one.
+  if not kept then
+    for key, other in pairs(Kept()) do
+      if other == name and key ~= spell.key then
+        ns.Print(("there is no macro for %s."):format(ns.GetSpellName(spell)))
+        return
+      end
+    end
+  end
   if ns.charDB then ns.charDB.macros[spell.key] = nil end
   local index = MacroIndex(name)
   if index == 0 then
@@ -347,7 +377,12 @@ end
 -- Events
 ---------------------------------------------------------------------------
 
-ns.OnEvent("PLAYER_LOGIN", Macros.Request)
+ns.OnEvent("PLAYER_LOGIN", function()
+  UpgradeSaved()
+  Macros.Request()
+end)
+-- Macros loading after login, or changed in the macro window.
+ns.OnEvent("UPDATE_MACROS", Macros.Request)
 ns.OnEvent("PLAYER_REGEN_ENABLED", function()
   if pending then Macros.Request() end
 end)

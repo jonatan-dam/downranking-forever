@@ -175,9 +175,17 @@ function Glow.Pick(analysis, ranks, missing)
   return pick or biggest
 end
 
+local function ResetStatus()
+  lastReason = nil
+  lastCounts.heals, lastCounts.lit = 0, 0
+end
+
 local function UpdateNow()
   if not ns.db or not ns.HelperOn("glow") or not ns.playerClass then
     ClearAll()
+    ResetStatus()
+    -- The status still tells what is on your bars.
+    if ns.playerClass then lastCounts.heals = select(2, HealsOnBars()) end
     return
   end
 
@@ -210,13 +218,14 @@ local function UpdateNow()
   lastCounts.heals, lastCounts.lit = count, litCount
 end
 
--- Runs often in combat, so an error is reported once and turns the glow off
--- instead of repeating with every health change.
+-- Runs often in combat. An error clears the glow and is reported once, not
+-- with every health change; the next update tries again.
 function Glow.Update()
   pending = false
   local ok, err = pcall(UpdateNow)
   if not ok then
     pcall(ClearAll)
+    ResetStatus()
     if not reportedError then
       reportedError = true
       ns.Print("glow error, please report it: " .. tostring(err))
@@ -297,8 +306,12 @@ ns.OnEvent("CHARACTER_POINTS_CHANGED", SoonInvalidate)
 ns.OnEvent("PLAYER_LEVEL_UP", function()
   C_Timer.After(1.5, Glow.Invalidate) -- after the spellbook catches up
 end)
--- Buffs change spell power often: work the ranks out again at the next update.
+-- Buffs change spell power often: work the ranks out again at the next
+-- update. In combat health changes bring that update soon; out of combat it
+-- is asked for at once.
 ns.OnEvent("UNIT_AURA", function(_, unit)
-  if unit == "player" then Glow.MarkStale() end
+  if unit ~= "player" then return end
+  Glow.MarkStale()
+  if not InCombatLockdown() then Glow.Request() end
 end, "player")
 ns.OnEvent("PLAYER_DAMAGE_DONE_MODS", Glow.MarkStale)

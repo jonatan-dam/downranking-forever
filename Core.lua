@@ -244,6 +244,22 @@ function ns.AnalyzeForPlayer(spell, level)
 end
 
 ---------------------------------------------------------------------------
+-- Errors
+---------------------------------------------------------------------------
+
+-- An error goes to chat and to the game's error handler, once per message.
+-- Chat because the game's own error display is off by default.
+local reported = {}
+function ns.ReportError(err)
+  local message = tostring(err)
+  if reported[message] then return end
+  reported[message] = true
+  ns.Print("error, please report it: " .. message)
+  local handler = geterrorhandler and geterrorhandler()
+  if handler then pcall(handler, message) end
+end
+
+---------------------------------------------------------------------------
 -- Who a heal lands on
 ---------------------------------------------------------------------------
 
@@ -287,8 +303,12 @@ function ns.HealTarget()
     if not health or not maxHealth then return nil, nil, "unknown" end
     return unit, maxHealth - health
   end)
-  -- An error here comes from a hidden value used in a test.
-  if not ok then return nil, nil, "hidden" end
+  if not ok then
+    -- A hidden value used in a test errors; anything else is a bug to report.
+    if tostring(unit):lower():find("secret") then return nil, nil, "hidden" end
+    ns.ReportError(unit)
+    return nil, nil, "unknown"
+  end
   if unit and missing and missing > 0 then return unit, missing end
   return nil, nil, reason or "full"
 end
@@ -554,9 +574,11 @@ local function LoadSettings()
   if type(DownrankForeverCharDB) ~= "table" then DownrankForeverCharDB = {} end
   local char = DownrankForeverCharDB
   if type(char.macros) ~= "table" then char.macros = {} end
-  -- [spell key] = the macro's name
+  -- [spell key] = the macro's name. An early test version saved true; Macros
+  -- turns that into the name at login.
   for key, value in pairs(char.macros) do
-    if type(key) ~= "string" or type(value) ~= "string" or value == "" then char.macros[key] = nil end
+    local valid = type(key) == "string" and (value == true or (type(value) == "string" and value ~= ""))
+    if not valid then char.macros[key] = nil end
   end
   ns.charDB = char
 end
@@ -596,19 +618,7 @@ local SPELLBOOK_EVENTS = {
   LEARNED_SPELL_IN_SKILL_LINE = true,
 }
 
--- Errors go to the game's error handler, once per message.
-local reported = {}
-local function ReportError(err)
-  local message = tostring(err)
-  if reported[message] then return end
-  reported[message] = true
-  local handler = geterrorhandler and geterrorhandler()
-  if handler then
-    pcall(handler, message)
-  else
-    ns.Print("error, please report it: " .. message)
-  end
-end
+local ReportError = ns.ReportError
 
 local function CoreHandle(event, ...)
   local arg1 = ...
