@@ -3,6 +3,7 @@
 ## Notes: Shows which rank of your heals and nukes is best for mana and best per second in WoW Forever, with Forever's level penalty on old ranks. /dr
 ## Version: @project-version@
 ## X-Curse-Project-ID: 1821483
+## X-License: MIT
 ## SavedVariables: DownrankForeverDB
 ## SavedVariablesPerCharacter: DownrankForeverCharDB
 ## IconTexture: Interface\Icons\Spell_Nature_MagicImmunity
