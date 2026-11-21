@@ -107,6 +107,7 @@ Crits raise every rank by the same share, so they do not change which rank is be
   - The glow still works, through curves the game evaluates itself (see the glow above).
   - Without a readable maximum health, as for an enemy, there is no glow.
   - `/dr helper` tells you which way the glow is working.
+  - In combat the game also hides your spell power and can hide a spell's description, mana cost and cast time. The addon then works the ranks out with the spell power it saw before the fight, using its own data for what the game hides. A buff that starts mid-fight counts from the next fight on.
 
 ## Development
 

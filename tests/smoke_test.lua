@@ -832,6 +832,29 @@ check(glowErrors == 1 and litButtons() == "", "a glow error is reported once and
   .. glowErrors .. " reports")
 ns.AnalyzeForPlayer = realAnalyze
 ns.Glow.Invalidate()
+
+-- In combat Forever hides spell power and the spell's own numbers too (a
+-- hidden number fails on arithmetic, as this stand-in does). The ranks are
+-- then worked out from the data, with the spell power from before the fight.
+local hidden = setmetatable({}, { __tostring = function() return "secret" end })
+local realHealing, realSpell = GetSpellBonusHealing, C_Spell
+issecretvalue = function(value) return value == hidden end
+check(litButtons() == "2" and ns.GetPlayerPower(hw1.spell) == 200, "out of combat the glow lights rank 3")
+world.combat = true
+GetSpellBonusHealing = function() return hidden end
+C_Spell = setmetatable({
+  GetSpellDescription = function() return hidden end,
+  GetSpellPowerCost = function() return { { type = hidden, name = hidden, cost = hidden } } end,
+  GetSpellInfo = function() return { castTime = hidden } end,
+}, { __index = realSpell })
+ns.Glow.Invalidate()
+check(litButtons() == "2", "in combat with spell power and spell numbers hidden, rank 3 still lights, got " .. litButtons())
+local inCombat = ns.AnalyzeForPlayer(hw1.spell)
+check(ns.GetPlayerPower(hw1.spell) == 200 and inCombat.results[3].fromGear > 0 and inCombat.results[3].source == "data",
+  "the spell power from before the fight is used, with the data's numbers")
+GetSpellBonusHealing, C_Spell, issecretvalue = realHealing, realSpell, nil
+world.combat = false
+ns.Glow.Invalidate()
 check(litButtons() == "2", "the glow recovers")
 
 -- One failing event handler does not stop the next one.

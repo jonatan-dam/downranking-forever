@@ -158,20 +158,33 @@ end
 
 -- Spell power that scales this spell: Spell Healing for heals and shields,
 -- the school's spell damage for damage spells.
+-- Spell power as the game last showed it, by key ("heal", or a school's
+-- index). Forever hides spell power in combat; the ranks are then worked out
+-- with the value from before the fight.
+local lastPower = {}
+local function ReadPower(key, fn, ...)
+  if not fn then return 0 end
+  local value = fn(...)
+  if not ns.Readable(value) then return lastPower[key] or 0 end
+  if type(value) ~= "number" then return 0 end
+  lastPower[key] = value
+  return value
+end
+
 function ns.GetPlayerPower(spell)
   if spell.kind == "damage" then
-    if not GetSpellBonusDamage then return 0 end
     local schools = ns.MULTI_SCHOOL[spell.school]
     if schools then
       local best = 0
       for _, school in ipairs(schools) do
-        best = math.max(best, GetSpellBonusDamage(school) or 0)
+        best = math.max(best, ReadPower(school, GetSpellBonusDamage, school))
       end
       return best
     end
-    return GetSpellBonusDamage(ns.SCHOOL_INDEX[spell.school] or 1) or 0
+    local school = ns.SCHOOL_INDEX[spell.school] or 1
+    return ReadPower(school, GetSpellBonusDamage, school)
   end
-  return GetSpellBonusHealing and GetSpellBonusHealing() or 0
+  return ReadPower("heal", GetSpellBonusHealing)
 end
 
 function ns.PowerLabel(spell)

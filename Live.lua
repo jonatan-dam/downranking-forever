@@ -110,8 +110,15 @@ function ns.GameDescription(id)
   local fn = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
   if not fn then return nil end
   local ok, text = pcall(fn, id)
+  -- Forever can hide a description in combat: then it counts as unread.
+  if ok and not ns.Readable(text) then return nil end
   if ok and type(text) == "string" and text ~= "" then return text end
   RequestLoad(id)
+end
+
+-- A number the game shows, or nil when it is missing or hidden.
+local function ShownNumber(value)
+  if ns.Readable(value) and type(value) == "number" then return value end
 end
 
 -- Mana cost, after talents.
@@ -119,9 +126,12 @@ function ns.GameManaCost(id)
   local fn = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
   if not fn then return nil end
   local ok, costs = pcall(fn, id)
-  if not ok or type(costs) ~= "table" then return nil end
+  if not ok or not ns.Readable(costs) or type(costs) ~= "table" then return nil end
   for _, cost in ipairs(costs) do
-    if cost.type == 0 or cost.name == "MANA" then return cost.cost end
+    if type(cost) == "table" and ns.Readable(cost.type) and ns.Readable(cost.name)
+      and (cost.type == 0 or cost.name == "MANA") then
+      return ShownNumber(cost.cost)
+    end
   end
 end
 
@@ -129,11 +139,12 @@ end
 function ns.GameCastTime(id)
   if C_Spell and C_Spell.GetSpellInfo then
     local ok, info = pcall(C_Spell.GetSpellInfo, id)
-    return ok and type(info) == "table" and info.castTime or nil
+    if not ok or not ns.Readable(info) or type(info) ~= "table" then return nil end
+    return ShownNumber(info.castTime)
   end
   if GetSpellInfo then
     local ok, _, _, _, castTime = pcall(GetSpellInfo, id)
-    return ok and castTime or nil
+    return ok and ShownNumber(castTime) or nil
   end
 end
 
