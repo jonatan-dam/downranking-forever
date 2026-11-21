@@ -272,6 +272,25 @@ function GetActionInfo(slot)
 end
 function GetMacroSpell(index) return index == 7 and knownIDs.macroSpell or nil end
 
+-- A bar addon's button library (LibActionButton-1.0, as in Bartender4),
+-- shared through LibStub. Its buttons keep their slot in .action.
+local lab = { buttons = {}, callbacks = {} }
+function lab:GetAllButtons()
+  local all = {}
+  for _, button in ipairs(self.buttons) do all[button] = true end
+  return all
+end
+function lab.RegisterCallback(owner, event, fn)
+  assert(type(owner) == "table" or type(owner) == "string", "a callback owner")
+  lab.callbacks[event] = fn
+end
+LibStub = setmetatable({}, {
+  __call = function(_, name, silent)
+    if name == "LibActionButton-1.0" then return lab, 171 end
+    assert(silent, "LibStub asked for a missing library without silent")
+  end,
+})
+
 -- Character macros, checked against the game's limits.
 local macros = {}
 MAX_CHARACTER_MACROS = 18
@@ -703,7 +722,7 @@ SlashCmdList.DOWNRANKFOREVER("helper off")
 check(ns.db.helper == "off" and litButtons() == "", "/dr helper off clears the glow")
 output = {}
 SlashCmdList.DOWNRANKFOREVER("helper")
-check(logged("3 default action buttons found, 3 heal ranks on them"), "/dr helper reports what it found")
+check(logged("3 default action buttons and 0 from bar addons found, 3 heal ranks on them"), "/dr helper reports what it found")
 SlashCmdList.DOWNRANKFOREVER("helper glow")
 check(litButtons() == "2", "/dr helper glow lights it again")
 
@@ -1070,6 +1089,38 @@ GetActionInfo = realActionInfo
 check(table.concat(ns.Glow.BarLines(), "\n"):find("3 slots remembered with a heal rank"),
   "an unanswered slot is not forgotten, got " .. table.concat(ns.Glow.BarLines(), "\n"))
 ns.Glow.Request()
+
+-- Bartender4 hides the default bars and shows its own buttons, made by
+-- LibActionButton: the glow finds them through the library.
+check(lab.callbacks.OnButtonCreated and lab.callbacks.OnButtonUpdate, "the glow listens to the button library")
+for i = 1, 3 do
+  barButtons[i].shown = false
+  local button = NewObject("CheckButton", "BT4Button" .. i)
+  button.action = i
+  lab.buttons[i] = button
+end
+lab.callbacks.OnButtonCreated("OnButtonCreated", lab.buttons[3])
+local function labAlphas()
+  local out = {}
+  for i = 1, 3 do out[i] = tostring(ns.Glow.TestAlpha(lab.buttons[i]) or "-") end
+  return table.concat(out, ",")
+end
+check(labAlphas() == "0,1,0" and alphas() == "-,-,-", "Bartender's buttons glow, the hidden default ones not, got "
+  .. labAlphas() .. " and " .. alphas())
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("and 3 from bar addons found"), "/dr helper counts the bar addon's buttons")
+-- A form switch pages the bar in combat: the library updates the button's slot.
+world.combat = true
+lab.buttons[3].action = 73 -- a form's page, without heals
+lab.callbacks.OnButtonUpdate("OnButtonUpdate", lab.buttons[3])
+check(labAlphas() == "0,1,-", "a paged button follows its new slot, got " .. labAlphas())
+world.combat = false
+lab.buttons[3].action = 3
+lab.buttons = {}
+for i = 1, 3 do barButtons[i].shown = true end
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(alphas() == "0,1,0", "back on the default bars, got " .. alphas())
 output = {}
 SlashCmdList.DOWNRANKFOREVER("health")
 check(logged("glow: curves"), "/dr health includes the glow's record")

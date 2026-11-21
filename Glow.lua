@@ -1,5 +1,6 @@
--- Lights up the action button to press. For each direct heal on your default
--- action bars, it lights the cheapest of the ranks you placed there whose
+-- Lights up the action button to press. For each direct heal on your action
+-- bars (the default ones, or those of a LibActionButton bar addon such as
+-- Bartender4), it lights the cheapest of the ranks you placed there whose
 -- direct heal covers what the unit you would heal is missing. When no rank
 -- on your bars covers it, it lights the biggest one. This only shows
 -- information: you still press the button, which is all an addon may do.
@@ -33,6 +34,8 @@ local CACHE_SECONDS = 5 -- spell power buffs come and go; analyses refresh at le
 local FULL = 0.9999999  -- health percent just below full: nothing glows at full health
 
 local buttons = {}  -- action buttons found
+local sources = { default = 0, library = 0 } -- how many are the game's, and from bar addons
+local rescanPending = false
 local overlays = {} -- [button] = overlay frame
 local lit = {}      -- [button] = true while its overlay shows (directly lit, or brightness set by a curve)
 local cache, cacheTime = {}, nil
@@ -89,6 +92,13 @@ local function InCombat()
   return ok and ns.Readable(combat) and combat == true
 end
 
+-- LibActionButton-1.0, shared through LibStub by the bar addons that use it.
+local function ActionButtonLibrary()
+  if not LibStub then return nil end
+  local ok, lib = pcall(LibStub, "LibActionButton-1.0", true)
+  if ok and type(lib) == "table" then return lib end
+end
+
 local function FindButtons()
   wipe(buttons)
   for _, prefix in ipairs(BAR_PREFIXES) do
@@ -99,6 +109,20 @@ local function FindButtons()
       end
     end
   end
+  sources.default = #buttons
+  -- Bar addons built on LibActionButton (Bartender4, ElvUI) make their own
+  -- buttons. Each keeps the slot it shows in .action, as the default ones do.
+  local lib = ActionButtonLibrary()
+  local ok, all = false, nil
+  if lib and type(lib.GetAllButtons) == "function" then ok, all = pcall(lib.GetAllButtons, lib) end
+  if ok and type(all) == "table" then
+    for button in pairs(all) do
+      if type(button) == "table" and type(button.IsVisible) == "function" then
+        buttons[#buttons + 1] = button
+      end
+    end
+  end
+  sources.library = #buttons - sources.default
 end
 
 -- A strong white pulse over the button: a doubled white ring around it and a
@@ -564,8 +588,8 @@ end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
-  local text = ("Glow: %s. %d default action buttons found, %d heal ranks on them"):format(
-    state, #buttons, lastCounts.heals)
+  local text = ("Glow: %s. %d default action buttons and %d from bar addons found, %d heal ranks on them"):format(
+    state, sources.default, sources.library, lastCounts.heals)
   if lastCounts.curved > 0 then
     return text .. (". The game hides health from addons, so it lights the right one itself from the addon's"
       .. " curves (%d buttons follow the health).")
@@ -583,12 +607,36 @@ end
 ---------------------------------------------------------------------------
 
 local function Rescan()
+  rescanPending = false
   FindButtons()
   PrepareOverlays()
   Glow.Request()
 end
 
-ns.OnEvent("PLAYER_LOGIN", Rescan)
+-- Once after a burst: a bar addon makes its buttons one by one. In combat
+-- the rescan waits for the fight to end (PLAYER_REGEN_ENABLED rescans).
+local function RequestRescan()
+  if rescanPending or InCombat() then return end
+  rescanPending = true
+  C_Timer.After(0.2, Rescan)
+end
+
+-- LibActionButton tells when it makes a button, and when one changes what it
+-- shows (a bar page or form switch reaches it in combat too).
+local libraryHooked = false
+local function HookLibrary()
+  local lib = not libraryHooked and ActionButtonLibrary()
+  if not lib or type(lib.RegisterCallback) ~= "function" then return end
+  libraryHooked = true
+  pcall(lib.RegisterCallback, Glow, "OnButtonCreated", RequestRescan)
+  pcall(lib.RegisterCallback, Glow, "OnButtonUpdate", Glow.Request)
+end
+
+ns.OnEvent("PLAYER_LOGIN", function()
+  HookLibrary() -- every addon has loaded by now
+  Rescan()
+end)
+ns.OnEvent("PLAYER_ENTERING_WORLD", RequestRescan) -- bar addons may make their buttons after login
 ns.OnEvent("PLAYER_REGEN_ENABLED", Rescan) -- bars changed in combat get overlays now
 
 for _, event in ipairs({
