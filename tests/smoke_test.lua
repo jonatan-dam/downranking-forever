@@ -641,6 +641,12 @@ check(ns.db.rankMode == "level", "/dr mode level")
 SlashCmdList.DOWNRANKFOREVER("mode known")
 SlashCmdList.DOWNRANKFOREVER("nonsense words")
 check(logged("unknown command or spell"), "unknown input is reported")
+-- Typed text is echoed as typed: "|" is doubled, so it cannot start a colour,
+-- link or texture escape code in the chat line.
+check(ns.Quote("a|cffff0000b|r") == '"a||cffff0000b||r"', "ns.Quote doubles |")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("|Hspell:1|h[x]|h")
+check(logged('"||Hspell:1||h%[x%]||h"') and not logged('"|H'), "unknown input is echoed with | doubled")
 
 -- on/off set a setting instead of toggling it; arguments ignore case.
 SlashCmdList.DOWNRANKFOREVER("tooltip on")
@@ -929,6 +935,25 @@ local deathName = ns.Macros.NameFor(death)
 check(deathName == "DR Слово2", "a clash gets a digit, got " .. tostring(deathName))
 ns.charDB.macros.swp = nil
 check(ns.Macros.Name(fakeSpell("hf", "Святой огонь")) == "DR Святой", "no trailing space")
+
+-- Only a plain client name reaches macro text. A line break would add a line
+-- (such as /run) to the macro and "|" starts an escape code, so such a name,
+-- or an empty one, falls back to the data's name.
+local realGetSpellName = C_Spell.GetSpellName
+for _, bad in ipairs({ "Heal\n/run print(1)", "Heal\r/run print(1)", "Heal|cffff0000", "Heal\0", "" }) do
+  C_Spell.GetSpellName = function() return bad end
+  check(ns.GetSpellName(fakeSpell("plain", "Healing Wave")) == "Healing Wave",
+    ("the client name %q falls back to the data's name"):format(bad))
+end
+C_Spell.GetSpellName = function() return "Onde de soins" end
+check(ns.GetSpellName(fakeSpell("plain", "Healing Wave")) == "Onde de soins", "a plain client name is used")
+C_Spell.GetSpellName = function() return "Heal\n/run print(1)" end
+local tricky = fakeSpell("tricky", "Healing Wave")
+local trickyRes = { rank = { rank = 1, spell = tricky }, available = true, verdict = "best" }
+local trickyBody = ns.Macros.Body(tricky, { best = trickyRes, results = { trickyRes } })
+check(trickyBody == "#showtooltip\n/cast Healing Wave(Rank 1)", "macro text holds no line from a spell name, got "
+  .. tostring(trickyBody))
+C_Spell.GetSpellName = realGetSpellName
 
 -- Macro text over the game's 255 characters falls back to the best rank alone.
 local long = fakeSpell("long", string.rep("Heal ", 30))

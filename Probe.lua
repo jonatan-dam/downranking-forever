@@ -403,7 +403,7 @@ function ns.RunProbe(spellName)
   if spellName then
     local spell = ns.FindSpellByName(spellName)
     if not spell then
-      ns.Print("unknown spell \"" .. spellName .. "\".")
+      ns.Print("unknown spell " .. ns.Quote(spellName) .. ".")
       return
     end
     spells = { spell }

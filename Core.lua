@@ -86,6 +86,12 @@ function ns.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Downrank Forever:|r " .. msg)
 end
 
+-- Text the player typed, quoted for a chat line. "|" is doubled, so it shows
+-- as typed instead of starting an escape code (a colour, link or texture).
+function ns.Quote(text)
+  return '"' .. (tostring(text):gsub("|", "||")) .. '"'
+end
+
 function ns.Round(x)
   return math.floor(x + 0.5)
 end
@@ -104,6 +110,15 @@ end
 
 local nameCache = {}
 -- Localized spell name, falling back to the English name from the data.
+-- Spell names go into macro text and the chat box, so only a plain name is
+-- used: a readable string with no line break (which would start a new macro
+-- line), no other control character and no "|" (which starts an escape code).
+local function PlainName(name)
+  if type(name) ~= "string" or not ns.Readable(name) then return nil end
+  if name == "" or name:find("[%c|]") then return nil end
+  return name
+end
+
 function ns.GetSpellName(spell)
   local name = nameCache[spell]
   if name then return name end
@@ -113,7 +128,8 @@ function ns.GetSpellName(spell)
   elseif GetSpellInfo then
     name = GetSpellInfo(id)
   end
-  if name and name ~= "" then
+  name = PlainName(name)
+  if name then
     nameCache[spell] = name
     return name
   end
@@ -678,10 +694,10 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       ns.Macros.List()
     elseif sub == "remove" and name ~= "" then
       local spell = ns.FindSpellByName(name)
-      if spell then ns.Macros.Remove(spell) else ns.Print("unknown spell \"" .. name .. "\".") end
+      if spell then ns.Macros.Remove(spell) else ns.Print("unknown spell " .. ns.Quote(name) .. ".") end
     else
       local spell = ns.FindSpellByName(arg)
-      if spell then ns.Macros.Create(spell) else ns.Print("unknown spell \"" .. arg .. "\". Type /dr help.") end
+      if spell then ns.Macros.Create(spell) else ns.Print("unknown spell " .. ns.Quote(arg) .. ". Type /dr help.") end
     end
   elseif cmd == "health" then
     ns.Print("what the game lets addons read about health:")
@@ -701,7 +717,7 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     if spell then
       ns.UI.Open(spell)
     else
-      ns.Print("unknown command or spell \"" .. msg .. "\". Type /dr help.")
+      ns.Print("unknown command or spell " .. ns.Quote(msg) .. ". Type /dr help.")
     end
   end
 end
