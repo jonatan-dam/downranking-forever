@@ -20,6 +20,11 @@ if (!build || !dir || !outFile) {
   console.error('usage: node extract-db2.js <build> <csv dir> <out.json>');
   process.exit(1);
 }
+// The build goes into the download address and the file names.
+if (!/^\d+\.\d+\.\d+\.\d+$/.test(build)) {
+  console.error(`bad build "${build}": expected four numbers, such as 1.60.1.70959`);
+  process.exit(1);
+}
 const TABLES = ['SpellEffect', 'SpellLevels', 'SpellMisc', 'SpellPower', 'SpellCastTimes', 'SpellDuration', 'SpellName'];
 
 fs.mkdirSync(dir, { recursive: true });

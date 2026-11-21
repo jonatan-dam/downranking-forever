@@ -9,7 +9,15 @@ if (!inFile || !outFile) {
 }
 const data = JSON.parse(fs.readFileSync(inFile, 'utf8'));
 
-const luaStr = (s) => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+// Names come from the client's tables, downloaded from wago.tools. In the
+// game they go into macro text and the chat box, where a line break starts a
+// new macro line and "|" starts an escape code. A string with a control
+// character or "|" stops the build instead of reaching Data.lua.
+const luaStr = (s) => {
+  s = String(s);
+  if (/[\x00-\x1f\x7f|]/.test(s)) throw new Error('unsafe character in ' + JSON.stringify(s));
+  return '"' + s.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+};
 const num = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) throw new Error('bad number ' + n);
   return String(+n.toFixed(6));
