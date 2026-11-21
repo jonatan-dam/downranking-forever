@@ -22,13 +22,19 @@ const num = (n) => {
   if (typeof n !== 'number' || !isFinite(n)) throw new Error('bad number ' + n);
   return String(+n.toFixed(6));
 };
+// Every value written into Data.lua goes through luaStr, num or int, so a
+// hand-edited forever.json cannot put Lua code there.
+const int = (n) => {
+  if (!Number.isInteger(n)) throw new Error('bad whole number ' + JSON.stringify(n));
+  return String(n);
+};
 
 const PART_TYPES = { undefined: 'direct', periodic: 'periodic', absorb: 'absorb' };
 const KINDS = new Set(['heal', 'absorb', 'damage']);
 
 function part(p) {
+  if (!Object.hasOwn(PART_TYPES, String(p.type))) throw new Error('unknown part type ' + p.type);
   const type = PART_TYPES[p.type];
-  if (!type) throw new Error('unknown part type ' + p.type);
   const f = [`type = "${type}"`, `base = ${num(p.base)}`];
   if (p.variance) f.push(`variance = ${num(p.variance)}`);
   if (p.per_level) f.push(`perLevel = ${num(p.per_level)}`);
@@ -57,6 +63,7 @@ lines.push('ns.Spells = {}');
 let spellCount = 0;
 let rankCount = 0;
 for (const cls of Object.keys(data.classes)) {
+  if (!/^[a-z]+$/.test(cls)) throw new Error('bad class key ' + JSON.stringify(cls));
   const spells = data.classes[cls];
   if (spells.length === 0) continue;
   lines.push('');
@@ -81,8 +88,8 @@ for (const cls of Object.keys(data.classes)) {
       if (seen.has(r.spell_id)) throw new Error('duplicate spell id ' + r.spell_id);
       seen.add(r.spell_id);
       const f = [
-        `rank = ${r.rank}`, `id = ${r.spell_id}`, `level = ${r.level}`,
-        `maxLevel = ${r.max_level != null ? r.max_level : r.level}`,
+        `rank = ${int(r.rank)}`, `id = ${int(r.spell_id)}`, `level = ${int(r.level)}`,
+        `maxLevel = ${int(r.max_level != null ? r.max_level : r.level)}`,
         `mana = ${num(r.mana)}`, `cast = ${num(r.cast / 1000)}`,
       ];
       if (r.channel) f.push('channel = true');

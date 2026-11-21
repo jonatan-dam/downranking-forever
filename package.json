@@ -3,7 +3,7 @@
   "private": true,
   "description": "Development tools for the Downrank Forever addon. Not part of the addon itself.",
   "scripts": {
-    "test": "node tools/run-lua.js run tests/engine_test.lua tests/smoke_test.lua && node tests/gen_test.js",
+    "test": "node tools/run-lua.js run tests/engine_test.lua tests/smoke_test.lua && node tests/tools_test.js",
     "check": "node tools/run-lua.js check",
     "gen": "node tools/gen-lua.js tools/forever.json Data.lua"
   },
