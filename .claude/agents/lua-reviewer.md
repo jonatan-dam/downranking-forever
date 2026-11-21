@@ -32,8 +32,10 @@ Steps:
    - **Security:** the rules in `CLAUDE.md`'s *Security* section:
      - no text run as code;
      - no reading of chat or addon messages;
-     - spell names reach macros and the chat box only through `ns.GetSpellName`;
+     - client text reaches macros and the chat box only after `ns.IsPlainText`: spell names through `ns.GetSpellName`, the rank word through `ns.RankLabel`;
+     - saved macro names are checked when loaded;
      - typed text is echoed through `ns.Quote`;
+     - `tools/gen-lua.js` writes every value through `luaStr`, `num` or `int`;
      - workflow changes keep the token read-only and the actions pinned, and put no untrusted `${{ }}` value inside `run:`.
    - **Correctness:** off-by-one errors in level or rank math, nil paths in tooltip code (it runs on every hover and must never error), and stale state after level-up or gear changes.
 
