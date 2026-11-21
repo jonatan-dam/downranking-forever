@@ -7,9 +7,9 @@ A World of Warcraft: Forever addon (client 1.60.x, interface `16001`, game type 
 ```
 npm ci --ignore-scripts   once per checkout: installs fengari (Lua in Node) for the tests,
                           exactly as locked, running no package scripts
-npm test           engine, smoke and tools tests (must pass before any merge)
-npm run check      syntax check of every .lua file
-npm run gen        rebuild Data.lua from tools/forever.json
+npm test                  engine, smoke and tools tests (must pass before any merge)
+npm run check             syntax check of every .lua file
+npm run gen               rebuild Data.lua from tools/forever.json
 ```
 
 After a game patch, refresh the data with the new build number, then `npm test`:
