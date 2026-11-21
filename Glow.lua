@@ -95,6 +95,16 @@ local function InCombat()
   return ok and ns.Readable(combat) and combat == true
 end
 
+-- Classes whose shapeshift forms keep them from healing: the druid's forms,
+-- the shaman's Ghost Wolf, the priest's Shadowform. Paladin auras can count
+-- as forms on some clients, and they do not stop a heal.
+local FORM_CLASSES = { DRUID = true, SHAMAN = true, PRIEST = true }
+local function Shapeshifted()
+  if not FORM_CLASSES[ns.playerClass or ""] or type(GetShapeshiftForm) ~= "function" then return false end
+  local ok, form = pcall(GetShapeshiftForm)
+  return ok and ns.Readable(form) and type(form) == "number" and form > 0
+end
+
 -- LibActionButton-1.0, shared through LibStub by the bar addons that use it
 -- (Bartender4), and ElvUI's own copy of it (not tried in Forever yet).
 local LIBRARY_NAMES = { "LibActionButton-1.0", "LibActionButton-1.0-ElvUI" }
@@ -463,6 +473,12 @@ local function UpdateNow()
     ResetStatus() -- the bars are scanned only when /dr helper asks (StatusText)
     return
   end
+  if not ns.db.glowInForms and Shapeshifted() then
+    ClearAll()
+    ResetStatus()
+    lastReason, diag.mode = "form", "hidden in a form"
+    return
+  end
 
   local heals, count = HealsOnBars()
   local unit, missing, reason, hiddenUnit, maxHealth = ns.HealTarget()
@@ -623,10 +639,16 @@ end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
-  -- With the glow off the bars are not scanned on updates: count them now.
-  if state == "off" and ns.playerClass then lastCounts.heals = select(2, HealsOnBars()) end
+  -- With the glow off, or hidden in a form, the bars are not scanned on
+  -- updates: count them now.
+  if (state == "off" or lastReason == "form") and ns.playerClass then
+    lastCounts.heals = select(2, HealsOnBars())
+  end
   local text = ("Glow: %s. %d default action buttons and %d from bar addons found, %d heal ranks on them"):format(
     state, sources.default, sources.library, lastCounts.heals)
+  if state == "on" and lastReason == "form" then
+    return text .. ". Hidden while you are shapeshifted (/dr forms on shows it there too)."
+  end
   if lastCounts.curved > 0 then
     return text .. (". The game hides health from addons, so it lights the right one itself from the addon's"
       .. " curves (%d buttons follow the health).")

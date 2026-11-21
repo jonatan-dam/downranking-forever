@@ -9,6 +9,7 @@ local DEFAULTS = {
   rankMode = "known", -- "known": ranks in your spellbook, "level": every rank up to your level
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
+  glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
 
 -- The helpers that pick a rank for you, in the order the window lists them.
@@ -35,6 +36,13 @@ end
 function ns.RefreshHelpers()
   if ns.Glow then ns.Glow.Invalidate() end
   if ns.Macros then ns.Macros.Request() end
+end
+
+-- Whether the glow shows while you are shapeshifted.
+function ns.SetGlowInForms(on)
+  ns.db.glowInForms = on and true or false
+  if ns.Glow then ns.Glow.Request() end
+  ns.RequestRefresh()
 end
 
 function ns.SetHelper(mode)
@@ -556,6 +564,15 @@ local function OnOff(value)
   return value and "|cff40ff40on|r" or "|cffff4040off|r"
 end
 
+-- On/off commands: the setting each one turns, its name in chat, and a
+-- function when turning it needs more than saving it.
+local TOGGLES = {
+  tooltip = { key = "tooltip", name = "tooltip" },
+  missing = { key = "missing", name = "missing" },
+  alerts = { key = "alerts", name = "alerts" },
+  forms = { key = "glowInForms", name = "glow while shapeshifted", set = function(on) ns.SetGlowInForms(on) end },
+}
+
 local function PrintHelp()
   ns.Print("commands:")
   local lines = {
@@ -565,6 +582,8 @@ local function PrintHelp()
     "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
     "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
+    "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
+      .. OnOff(ns.db.glowInForms) .. ")",
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
     "/dr numbers game||data - amounts from the game's own tooltips, or estimated from the addon's data (now "
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
@@ -603,16 +622,19 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     ns.UI.Toggle()
   elseif cmd == "help" then
     PrintHelp()
-  elseif cmd == "tooltip" or cmd == "missing" or cmd == "alerts" then
+  elseif TOGGLES[cmd] then
+    local toggle = TOGGLES[cmd]
+    local value
     if arg == "on" or arg == "off" then
-      ns.db[cmd] = arg == "on"
+      value = arg == "on"
     elseif arg == "" then
-      ns.db[cmd] = not ns.db[cmd]
+      value = not ns.db[toggle.key]
     else
       ns.Print(("usage: /dr %s [on||off]"):format(cmd))
       return
     end
-    ns.Print(cmd .. " " .. OnOff(ns.db[cmd]))
+    if toggle.set then toggle.set(value) else ns.db[toggle.key] = value end
+    ns.Print(toggle.name .. " " .. OnOff(ns.db[toggle.key]))
   elseif cmd == "mode" then
     if arg ~= "known" and arg ~= "level" then
       ns.Print("usage: /dr mode known||level (now " .. ns.db.rankMode .. ")")
