@@ -1040,7 +1040,37 @@ check(alphas() == "0,1,0", "the glow comes back")
 output = {}
 SlashCmdList.DOWNRANKFOREVER("health")
 check(logged("glow: curves"), "/dr health includes the glow's record")
-check(#ns.db.healthChecks == 1, "and saves it")
+local function savedOf(kind)
+  local found = {}
+  for _, entry in ipairs(ns.db.healthChecks or {}) do
+    if entry.kind == kind then found[#found + 1] = entry end
+  end
+  return found
+end
+local healthSaved = savedOf("health")
+check(#healthSaved == 1 and healthSaved[1].lines[#healthSaved[1].lines]:find("^glow: curves"),
+  "and saves it, with the glow's record last")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(#savedOf("helper") >= 1 and savedOf("helper")[#savedOf("helper")].lines[2]:find("^glow: "),
+  "/dr helper saves its lines too")
+
+-- A failing check saves its error, so it reaches the developers.
+local realHealTarget = ns.HealTarget
+ns.HealTarget = function() error("health check broke") end
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+ns.HealTarget = realHealTarget
+local failed = savedOf("health")
+check(failed[#failed].lines[1]:find("the check failed: .*health check broke") and logged("please report it"),
+  "a failing /dr health saves and reports its error")
+
+-- A hidden value is never written to disk as is.
+local curveHiding = issecretvalue
+issecretvalue = function(value) return value == "a hidden line" end
+local entry = ns.SaveCheck("test", { "a hidden line", "a plain line" })
+issecretvalue = curveHiding
+check(entry.lines[1] == "(hidden by the game)" and entry.lines[2] == "a plain line", "hidden lines are saved as plain text")
 ns.db.healthChecks = nil
 world.target = true
 eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
@@ -1072,7 +1102,11 @@ SlashCmdList.DOWNRANKFOREVER("health")
 check(logged("player: health secret, max 1000") and logged("the addon reads: nothing %(hidden%)"),
   "/dr health shows which value is hidden")
 issecretvalue = nil
-check(#ns.db.healthChecks == 2 and #ns.db.healthChecks[2].lines >= 5, "the checks are saved")
+local savedHealth = {}
+for _, saved in ipairs(ns.db.healthChecks) do
+  if saved.kind == "health" then savedHealth[#savedHealth + 1] = saved end
+end
+check(#savedHealth == 2 and #savedHealth[2].lines >= 5, "the checks are saved")
 
 -- Turning macros off says the kept ones stop updating.
 SlashCmdList.DOWNRANKFOREVER("macro healing wave")
@@ -1292,7 +1326,7 @@ check(type(ns.db) == "table" and ns.db == DownrankForeverDB and ns.db.tooltip ==
 
 -- Nothing went wrong behind the addon's error handling, beyond the
 -- deliberate test errors.
-local expected = { "test failure", "first handler fails", "health reading broke" }
+local expected = { "test failure", "first handler fails", "health reading broke", "health check broke" }
 local function isExpected(message)
   for _, text in ipairs(expected) do
     if message:find(text, 1, true) then return true end

@@ -365,16 +365,43 @@ function ns.HealthCheck()
   local unit, missing, reason = ns.HealTarget()
   lines[#lines + 1] = "the addon reads: "
     .. (unit and (unit .. " missing " .. ns.Round(missing)) or ("nothing (" .. tostring(reason) .. ")"))
+  -- Saved before the glow's part, so a problem there cannot lose the rest.
+  local entry = ns.SaveCheck("health", lines)
   if ns.Glow then
-    ns.Glow.Update() -- what the glow decides right now
-    lines[#lines + 1] = ns.Glow.DebugText()
+    local ok, text = pcall(function()
+      ns.Glow.Update() -- what the glow decides right now
+      return ns.Glow.DebugText()
+    end)
+    local line = ok and text or ("glow record failed: " .. tostring(text))
+    lines[#lines + 1] = line
+    ns.SaveCheck(nil, { line }, entry)
   end
-
-  local checks = ns.db.healthChecks or {}
-  ns.db.healthChecks = checks
-  table.insert(checks, { time = date and date("%Y-%m-%d %H:%M:%S") or "", lines = lines })
-  while #checks > 10 do table.remove(checks, 1) end
   return lines
+end
+
+-- A saved line is plain text: a hidden value cannot be written to disk.
+local function Plain(text)
+  if issecretvalue then
+    local ok, secret = pcall(issecretvalue, text)
+    if not ok or secret then return "(hidden by the game)" end
+  end
+  return type(text) == "string" and text or tostring(text)
+end
+
+-- Keeps diagnostic lines in DownrankForeverDB.healthChecks (the last 10
+-- entries), written to disk on /reload or logout. Adds to `entry` when given.
+function ns.SaveCheck(kind, lines, entry)
+  if not entry then
+    local checks = ns.db.healthChecks or {}
+    ns.db.healthChecks = checks
+    entry = { time = date and date("%Y-%m-%d %H:%M:%S") or "", kind = kind, lines = {} }
+    table.insert(checks, entry)
+    while #checks > 10 do table.remove(checks, 1) end
+  end
+  for _, line in ipairs(lines) do
+    entry.lines[#entry.lines + 1] = Plain(line)
+  end
+  return entry
 end
 
 -- Refreshes the open window once after a burst of events (spell data
@@ -522,9 +549,9 @@ function ns.PrintHelperStatus()
     return
   end
   ns.Print(("helper: %s (/dr helper glow||macro||both||off)"):format(ns.db.helper))
-  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.StatusText())
-  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Glow.DebugText())
-  DEFAULT_CHAT_FRAME:AddMessage("  " .. ns.Macros.StatusText())
+  local lines = { ns.Glow.StatusText(), ns.Glow.DebugText(), ns.Macros.StatusText() }
+  for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
+  ns.SaveCheck("helper", lines) -- kept with the /dr health checks
 end
 
 SLASH_DOWNRANKFOREVER1 = "/downrank"
@@ -599,7 +626,14 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
   elseif cmd == "health" then
     ns.Print("what the game lets addons read about health:")
-    for _, line in ipairs(ns.HealthCheck()) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
+    local ok, lines = pcall(ns.HealthCheck)
+    if not ok then
+      -- The failure itself is saved, so it reaches the developers.
+      ns.SaveCheck("health", { "the check failed: " .. tostring(lines) })
+      ns.ReportError(lines)
+      lines = {}
+    end
+    for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
     DEFAULT_CHAT_FRAME:AddMessage("  Saved. Type /reload to write it to SavedVariables\\DownrankForever.lua.")
   elseif cmd == "probe" then
     ns.RunProbe(rest ~= "" and rest or nil)
