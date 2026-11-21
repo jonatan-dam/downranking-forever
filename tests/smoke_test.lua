@@ -686,9 +686,10 @@ GameTooltip:ClearLines()
 tooltipCallback(GameTooltip, { id = hw1.id })
 check(table.concat(GameTooltip.lines, "\n"):find("You are missing 260: Rank 3"), "the tooltip speaks of you without a target")
 GameTooltip:Fire("OnTooltipCleared")
+-- Forever reports the self-cast setting as off, yet a heal without a target lands on you.
 world.selfCast = false
 ns.Glow.Request()
-check(litButtons() == "", "no target and self-cast off: nothing lit")
+check(litButtons() == "2", "no target follows your own health even when self-cast reads as off, got " .. litButtons())
 world.selfCast, world.target = true, true
 
 -- Health the game keeps secret counts as unknown.
@@ -1007,6 +1008,11 @@ check(alphas() == "0,0,1", "700 missing: the biggest, rank 5, got " .. alphas())
 world.health = 740
 eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
 check(alphas() == "0,1,0", "a health event asks the game again, got " .. alphas())
+world.target = false -- no target: your own health, hidden the same way
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "no target: the curves follow your own health, got " .. alphas())
+world.target = true
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
 local made = curvesMade
 eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
 check(made == 3 and curvesMade == made, "one curve per button, made once and reused, made " .. curvesMade)

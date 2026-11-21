@@ -280,11 +280,9 @@ local function HealUnit()
     if UnitInParty("target") or UnitInRaid("target") then return "target" end
     return nil
   end
-  -- Without a friendly target, heals go to you when self-cast is on (the default).
-  if GetCVarBool then
-    local ok, selfCast = pcall(GetCVarBool, "autoSelfCast")
-    if ok and selfCast == false then return nil end
-  end
+  -- Without a friendly target, a heal goes to you. (The game's self-cast
+  -- setting is not checked: in Forever it reads as off while heals still land
+  -- on you.)
   return "player"
 end
 

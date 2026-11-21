@@ -27,7 +27,8 @@ local BAR_PREFIXES = {
   "MultiBar7Button", "BonusActionButton",
 }
 
-local BORDER = "Interface\\Buttons\\UI-ActionButton-Border"
+local BORDER = "Interface\\Buttons\\UI-ActionButton-Border"   -- a ring around the button
+local SHINE = "Interface\\Buttons\\ButtonHilight-Square"      -- the white hover shine over the icon
 local CACHE_SECONDS = 5 -- spell power buffs come and go; analyses refresh at least this often
 local FULL = 0.9999999  -- health percent just below full: nothing glows at full health
 
@@ -73,9 +74,11 @@ local function FindButtons()
   end
 end
 
--- A pulsing border over the button. Made out of combat only: in combat the
--- addon just shows and hides overlays it already has. The pulse runs on the
--- border texture, so the frame's own alpha stays free for the curves.
+-- A strong white pulse over the button: a doubled white ring around it and a
+-- white shine over the icon, all added light. Made out of combat only: in
+-- combat the addon just shows and hides overlays it already has.
+-- The overlay's own alpha belongs to the curves (on or off); the pulse runs
+-- on an inner frame, so the two multiply instead of fighting.
 local function Overlay(button)
   local overlay = overlays[button]
   if overlay or InCombatLockdown() then return overlay end
@@ -83,23 +86,33 @@ local function Overlay(button)
   overlay = CreateFrame("Frame", nil, button)
   overlay:SetAllPoints(button)
   overlay:SetFrameLevel((button:GetFrameLevel() or 0) + 5)
+  local pulseFrame = CreateFrame("Frame", nil, overlay)
+  pulseFrame:SetAllPoints(overlay)
+
   local size = button:GetWidth()
   if not size or size <= 0 then size = 36 end
-  local border = overlay:CreateTexture(nil, "OVERLAY")
-  border:SetTexture(BORDER)
-  border:SetBlendMode("ADD")
-  border:SetVertexColor(0.3, 1, 0.45)
-  border:SetSize(size * 1.75, size * 1.75)
-  border:SetPoint("CENTER")
+  for _ = 1, 2 do -- two layers of added light make the ring brighter
+    local ring = pulseFrame:CreateTexture(nil, "OVERLAY")
+    ring:SetTexture(BORDER)
+    ring:SetBlendMode("ADD")
+    ring:SetVertexColor(1, 1, 1)
+    ring:SetSize(size * 1.8, size * 1.8)
+    ring:SetPoint("CENTER")
+  end
+  local shine = pulseFrame:CreateTexture(nil, "OVERLAY")
+  shine:SetTexture(SHINE)
+  shine:SetBlendMode("ADD")
+  shine:SetVertexColor(1, 1, 1)
+  shine:SetAllPoints(pulseFrame)
   overlay:Hide()
 
-  local pulse = border.CreateAnimationGroup and border:CreateAnimationGroup()
+  local pulse = pulseFrame.CreateAnimationGroup and pulseFrame:CreateAnimationGroup()
   if pulse then
     local fade = pulse:CreateAnimation("Alpha")
     if fade then
       fade:SetFromAlpha(1)
-      fade:SetToAlpha(0.35)
-      fade:SetDuration(0.6)
+      fade:SetToAlpha(0.15)
+      fade:SetDuration(0.5)
       pulse:SetLooping("BOUNCE")
       overlay.pulse = pulse
     end

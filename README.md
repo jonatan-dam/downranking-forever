@@ -18,7 +18,7 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 
 The game does not let an addon choose what you cast: casting must come from your key press, and macros cannot check health. Within those rules, two helpers get close. Choose them in the `/dr` window's second dropdown or with `/dr helper`: **Glow on bars** (the default), **Modifier macros**, **Glow and macros**, or **No helpers**.
 
-- **Glow on bars.** Put a few ranks of a heal on your default action bars. While someone is missing health, the addon lights up the button holding the cheapest of those ranks whose direct heal covers it, or the biggest rank when none does.
+- **Glow on bars.** Put a few ranks of a heal on your default action bars. While someone is missing health, the button holding the cheapest of those ranks whose direct heal covers it pulses white. When none covers it, the biggest rank pulses.
   - It updates live, also in combat.
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
   - Each direct heal on your bars gets its own glow; heals over time are left out.
