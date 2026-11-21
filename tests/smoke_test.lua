@@ -7,8 +7,18 @@ local ns = {}
 local output = {}
 local frames = {}
 
+-- The addon catches errors and reports them instead of failing, so the test
+-- keeps every report for the whole run and checks them at the end.
+local reports = {}       -- chat lines asking to report an error
+local handlerErrors = {} -- messages sent to the game's error handler
+local violations = {}    -- calls the game would refuse (macro changes in combat)
+function geterrorhandler()
+  return function(message) handlerErrors[#handlerErrors + 1] = message end
+end
+
 local function log(text)
   output[#output + 1] = text
+  if text:find("please report it") then reports[#reports + 1] = text end
 end
 
 ---------------------------------------------------------------------------
@@ -61,6 +71,8 @@ function Mock:SetShown(shown)
   if shown then self:Show() else self:Hide() end
 end
 function Mock:IsShown() return self.shown end
+function Mock:IsVisible() return self.shown end
+function Mock:GetName() return self.name end
 function Mock:SetText(text)
   assert(text == nil or type(text) == "string" or type(text) == "number", "SetText got " .. type(text))
   self.text = text
@@ -141,16 +153,25 @@ function UnitLevel() return level end
 function UnitClass() return "Shaman", "SHAMAN" end
 function GetSpellBonusHealing() return 200 end
 function GetSpellBonusDamage(school) return school == 4 and 150 or 0 end
-function InCombatLockdown() return false end
+-- Switches for the helper tests: combat, a friendly party member targeted,
+-- health, and the self-cast setting.
+local world = { combat = false, target = true, health = 740, maxHealth = 1000, selfCast = true }
+function InCombatLockdown() return world.combat end
 function IsShiftKeyDown() return true end
-function UnitExists(unit) return unit == "target" end
+function UnitExists(unit) return unit == "target" and world.target end
+function UnitCanAssist() return world.friendly ~= false end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return true end
-function UnitIsUnit() return false end
-function UnitInParty() return true end
+function UnitIsUnit(a, b)
+  return world.selfTarget == true and ((a == "target" and b == "player") or (a == "player" and b == "target"))
+end
+function UnitInParty() return world.inGroup ~= false end
 function UnitInRaid() return nil end
-function UnitHealth() return 740 end
-function UnitHealthMax() return 1000 end
+function UnitHealth() return world.health end
+function UnitHealthMax() return world.maxHealth end
+function GetCVarBool(name)
+  if name == "autoSelfCast" then return world.selfCast end
+end
 function ChatEdit_GetActiveWindow() return NewObject("EditBox") end
 
 -- The game's own numbers: Healing Wave descriptions are generated from the
@@ -217,6 +238,9 @@ C_SpellBook = {
 function GetBuildInfo() return "1.60.1", "70959", "Nov 1 2026", 16001 end
 function GetLocale() return "enUS" end
 function date() return "2026-11-20 12:00" end
+-- A clock the tests move by hand.
+local clock = { now = 0 }
+function GetTime() return clock.now end
 -- Timers run at once, unless a test queues them to check what waits.
 local timers = { queue = false }
 C_Timer = {
@@ -248,6 +272,70 @@ function GetActionInfo(slot)
 end
 function GetMacroSpell(index) return index == 7 and knownIDs.macroSpell or nil end
 
+-- A bar addon's button library (LibActionButton-1.0, as in Bartender4),
+-- shared through LibStub. Its buttons keep their slot in .action.
+local lab = { buttons = {}, callbacks = {} }
+function lab:GetAllButtons()
+  local all = {}
+  for _, button in ipairs(self.buttons) do all[button] = true end
+  return all
+end
+function lab.RegisterCallback(owner, event, fn)
+  assert(type(owner) == "table" or type(owner) == "string", "a callback owner")
+  lab.callbacks[event] = fn
+end
+LibStub = setmetatable({}, {
+  __call = function(_, name, silent)
+    if name == "LibActionButton-1.0" then return lab, 171 end
+    assert(silent, "LibStub asked for a missing library without silent")
+  end,
+})
+
+-- Character macros, checked against the game's limits.
+local macros = {}
+MAX_CHARACTER_MACROS = 18
+function GetNumMacros() return 0, #macros end
+function GetMacroIndexByName(name)
+  for i, macro in ipairs(macros) do
+    if macro.name == name then return i end
+  end
+  return 0
+end
+-- What the game would refuse is recorded (the addon's pcall would hide the error).
+local function refuse(cond, what)
+  if not cond then
+    violations[#violations + 1] = what
+    error(what)
+  end
+end
+local function macroWindowOpen() return MacroFrame ~= nil and MacroFrame:IsVisible() end
+function CreateMacro(name, icon, body, perCharacter)
+  refuse(not world.combat, "CreateMacro in combat")
+  refuse(not macroWindowOpen(), "CreateMacro with the macro window open")
+  refuse(perCharacter == true, "macro not made per character")
+  refuse(#name <= 16 and #body <= 255, "macro name or text too long")
+  macros[#macros + 1] = { name = name, icon = icon, body = body }
+  return #macros
+end
+function EditMacro(index, name, icon, body)
+  refuse(not world.combat, "EditMacro in combat")
+  refuse(not macroWindowOpen(), "EditMacro with the macro window open")
+  local macro = macros[index]
+  refuse(macro ~= nil, "EditMacro on no macro " .. tostring(index))
+  macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
+  return index
+end
+function GetMacroInfo(index)
+  local macro = macros[index]
+  if macro then return macro.name, macro.icon, macro.body end
+end
+function DeleteMacro(index)
+  refuse(not world.combat, "DeleteMacro in combat")
+  refuse(not macroWindowOpen(), "DeleteMacro with the macro window open")
+  table.remove(macros, index)
+end
+function PickupMacro(index) log("pickup macro " .. index) end
+
 ---------------------------------------------------------------------------
 -- Load the addon
 ---------------------------------------------------------------------------
@@ -258,9 +346,10 @@ if io and io.lines then
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
-  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Probe.lua" }
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Glow.lua", "Macros.lua",
+    "Probe.lua" }
 end
-assert(#files == 7, "expected 7 files in the toc")
+assert(#files == 9, "expected 9 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -284,6 +373,12 @@ probe.spellbook[3] = { spellID = 2645, name = "Ghost Wolf", subName = "" }
 actions[1] = { "spell", hw1.id }
 actions[2] = { "macro", 7 }
 actions[3] = { "spell", hw5.id }
+-- The first three default action buttons show those slots.
+local barButtons = {}
+for i = 1, 3 do
+  barButtons[i] = NewObject("CheckButton", "ActionButton" .. i)
+  barButtons[i].action = i
+end
 
 local eventFrame
 for _, f in ipairs(frames) do
@@ -464,13 +559,14 @@ check(ns.db.gameNumbers == true and row3.cells.amount.text == "273", "/dr number
 frame.powerBox:Fire("OnEditFocusLost")
 check(frame.modeText.text == "Your spellbook, game numbers", "an unchanged power box keeps the game numbers, got "
   .. tostring(frame.modeText.text))
--- A burst of buff events waits a moment and refreshes the window once.
+-- A burst of buff events waits a moment and refreshes the window once (and
+-- the glow once, out of combat).
 GetSpellBonusHealing = function() return 300 end
 timers.queue = true
 for _ = 1, 3 do eventFrame:Fire("OnEvent", "UNIT_AURA", "player") end
 eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
-check(#timers == 1 and frame.powerBox.text == "200", "buff events wait for one refresh, queued " .. #timers)
-check(flushTimers() == 1 and frame.powerBox.text == "300",
+check(#timers == 2 and frame.powerBox.text == "200", "buff events wait for one window and one glow refresh, queued " .. #timers)
+check(flushTimers() == 2 and frame.powerBox.text == "300",
   "a buff updates the open window's spell power, got " .. tostring(frame.powerBox.text))
 GetSpellBonusHealing = function() return 200 end
 eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
@@ -576,6 +672,623 @@ eventFrame:Fire("OnEvent", "PLAYER_LEVEL_UP", 31)
 check(logged("Level 31") and logged("keeps 35%%"), "level-up alert at 31")
 eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
 eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+
+---------------------------------------------------------------------------
+-- One-button helpers
+---------------------------------------------------------------------------
+
+level = 30
+ns.RefreshKnown()
+world.health, world.target = 740, true -- a party member missing 260
+local function litButtons()
+  local lit = {}
+  for i, button in ipairs(barButtons) do
+    if ns.Glow.IsLit(button) then lit[#lit + 1] = i end
+  end
+  return table.concat(lit, ",")
+end
+
+-- Glow. The bars hold rank 1 (button 1), rank 3 through a macro (button 2) and rank 5 (button 3).
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(litButtons() == "2", "260 missing lights rank 3, the cheapest rank on the bars that covers it, got " .. litButtons())
+world.health = 100
+ns.Glow.Request()
+check(litButtons() == "3", "900 missing: no rank covers it, so the biggest (rank 5) is lit, got " .. litButtons())
+world.health = 1000
+ns.Glow.Request()
+check(litButtons() == "", "full health lights nothing, got " .. litButtons())
+
+-- Without a friendly target the heal goes to you.
+world.health, world.target = 740, false
+ns.Glow.Request()
+check(litButtons() == "2", "no target: your own missing health, got " .. litButtons())
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw1.id })
+check(table.concat(GameTooltip.lines, "\n"):find("You are missing 260: Rank 3"), "the tooltip speaks of you without a target")
+GameTooltip:Fire("OnTooltipCleared")
+-- Forever reports the self-cast setting as off, yet a heal without a target lands on you.
+world.selfCast = false
+ns.Glow.Request()
+check(litButtons() == "2", "no target follows your own health even when self-cast reads as off, got " .. litButtons())
+world.selfCast, world.target = true, true
+
+-- Health the game keeps secret counts as unknown.
+issecretvalue = function() return true end
+ns.Glow.Request()
+check(litButtons() == "", "secret health lights nothing")
+issecretvalue = nil
+
+SlashCmdList.DOWNRANKFOREVER("helper off")
+check(ns.db.helper == "off" and litButtons() == "", "/dr helper off clears the glow")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("3 default action buttons and 0 from bar addons found, 3 heal ranks on them"), "/dr helper reports what it found")
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(litButtons() == "2", "/dr helper glow lights it again")
+
+-- Macros.
+local hw = hw1.spell
+local hw6 = spellRank("SHAMAN", "healing-wave", 6)
+check(ns.Macros.Name(hw) == "DR Healing Wave", "macro name")
+check(ns.Macros.Name(lhw1.spell) == "DR LHW", "a long name shortens to initials, got " .. ns.Macros.Name(lhw1.spell))
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+local function hwMacro() return macros[GetMacroIndexByName("DR Healing Wave")] end
+check(hwMacro() and hwMacro().body
+  == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:ctrl] Healing Wave(Rank 1); Healing Wave(Rank 3)",
+  "macro text, got " .. tostring(hwMacro() and hwMacro().body))
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "the macro is kept up to date under its name")
+check(ns.db.helper == "both", "making a macro turns the macro helper on next to the glow")
+check(logged("pickup macro"), "the new macro goes on the cursor")
+
+-- A rank learned in combat: the macro changes once combat ends.
+level, knownIDs[hw6.id] = 32, true
+world.combat = true
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 5%)"), "no edit in combat")
+check(ns.Macros.StatusText():find("an update waits for the end of combat"), "status says the update waits")
+world.combat = false
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(hwMacro().body:find("%[mod:shift%] Healing Wave%(Rank 6%)"),
+  "after combat Shift casts the new top rank, got " .. hwMacro().body)
+
+-- Not while the macro window is open; once it closes.
+level, knownIDs[hw6.id] = 30, nil
+MacroFrame = NewObject("Frame", "MacroFrame")
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(hwMacro().body:find("Rank 6"), "no edit while the macro window is open")
+MacroFrame:Hide()
+check(not hwMacro().body:find("Rank 6"), "edited when the macro window closes, got " .. hwMacro().body)
+MacroFrame = nil
+
+-- Right after login the game may report no macros at all: a missing macro
+-- then is not taken as deleted.
+table.remove(macros, GetMacroIndexByName("DR Healing Wave"))
+check(#macros == 0, "no macros left")
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "with no macros loaded, a missing macro stays kept")
+
+-- A macro you delete is not made again behind your back.
+macros[1] = { name = "Mount", icon = 1, body = "/cast Ghost Wolf" } -- one of your own
+output = {}
+eventFrame:Fire("OnEvent", "SPELLS_CHANGED")
+check(ns.charDB.macros["healing-wave"] == nil and logged("was deleted"), "a deleted macro is no longer kept")
+check(GetMacroIndexByName("DR Healing Wave") == 0, "and is not made again")
+table.remove(macros, 1)
+
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(GetMacroIndexByName("DR Healing Wave") > 0, "made again on request")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro list")
+check(logged("DR Healing Wave: no modifier Rank 3, Shift Rank 5, Ctrl Rank 1"), "/dr macro list")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") == 0 and ns.charDB.macros["healing-wave"] == nil,
+  "/dr macro remove deletes it")
+
+world.combat = true
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(logged("out of combat") and #macros == 0, "no macro made in combat")
+world.combat = false
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro flash heal")
+check(logged("not a spell of your class") and #macros == 0, "no macro for another class's spell")
+
+-- Health events reach the glow, for you and your target only.
+world.health = 740
+ns.Glow.Request()
+check(litButtons() == "2", "lit before the health events")
+world.health = 100
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "raid5")
+check(litButtons() == "2", "another unit's health event is ignored")
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+check(litButtons() == "3", "the target's health event updates the glow, got " .. litButtons())
+
+-- The analysis cache: a talent the addon was not told about counts after 5 seconds.
+clock.now = 100
+world.health = 700 -- missing 300: rank 3 heals at least 261, rank 5 at least 499
+ns.Glow.Invalidate()
+check(litButtons() == "3", "300 missing: rank 5, got " .. litButtons())
+probe.talent = 1.2 -- rank 3 now heals at least 313
+ns.Glow.Request()
+check(litButtons() == "3", "within 5 seconds the cached amounts stay")
+clock.now = 106
+ns.Glow.Request()
+check(litButtons() == "2", "after 5 seconds the new amounts count: rank 3, got " .. litButtons())
+probe.talent, world.health = 1, 740
+ns.Glow.Invalidate()
+
+-- An error while working out the glow is reported once and turns it off.
+local realAnalyze = ns.AnalyzeForPlayer
+ns.AnalyzeForPlayer = function() error("test failure") end
+output = {}
+ns.Glow.Invalidate()
+ns.Glow.Invalidate()
+local glowErrors = 0
+for _, text in ipairs(output) do
+  if text:find("glow error") then glowErrors = glowErrors + 1 end
+end
+check(glowErrors == 1 and litButtons() == "", "a glow error is reported once and clears the glow, got "
+  .. glowErrors .. " reports")
+ns.AnalyzeForPlayer = realAnalyze
+ns.Glow.Invalidate()
+
+-- In combat Forever hides spell power and the spell's own numbers too (a
+-- hidden number fails on arithmetic, as this stand-in does). The ranks are
+-- then worked out with what the game showed before the fight: spell power,
+-- descriptions (with talents), mana costs and cast times.
+local hidden = setmetatable({}, { __tostring = function() return "secret" end })
+local realHealing, realSpell = GetSpellBonusHealing, C_Spell
+issecretvalue = function(value) return value == hidden end
+check(litButtons() == "2" and ns.GetPlayerPower(hw1.spell) == 200, "out of combat the glow lights rank 3")
+local before = ns.AnalyzeForPlayer(hw1.spell).results[3]
+world.combat = true
+GetSpellBonusHealing = function() return hidden end
+C_Spell = setmetatable({
+  GetSpellDescription = function() return hidden end,
+  GetSpellPowerCost = function() return { { type = hidden, name = hidden, cost = hidden } } end,
+  GetSpellInfo = function() return { castTime = hidden } end,
+}, { __index = realSpell })
+ns.Glow.Invalidate()
+check(litButtons() == "2", "in combat with spell power and spell numbers hidden, rank 3 still lights, got " .. litButtons())
+local inCombat = ns.AnalyzeForPlayer(hw1.spell).results[3]
+check(ns.GetPlayerPower(hw1.spell) == 200 and inCombat.source == "game" and inCombat.total == before.total
+  and inCombat.mana == before.mana and inCombat.cast == before.cast,
+  "the game's numbers from before the fight are used, got " .. inCombat.source .. " " .. inCombat.total)
+local neverShown = ns.AnalyzeForPlayer(lhw1.spell).results[1]
+check(neverShown.source == "data" and neverShown.fromGear > 0,
+  "a spell the game never described uses the data, with the spell power from before the fight")
+GetSpellBonusHealing, C_Spell, issecretvalue = realHealing, realSpell, nil
+world.combat = false
+ns.Glow.Invalidate()
+check(litButtons() == "2", "the glow recovers")
+
+-- One failing event handler does not stop the next one.
+local errorsBefore = #handlerErrors
+local secondRan = 0
+output = {}
+ns.OnEvent("DRF_TEST_EVENT", function() error("first handler fails") end)
+ns.OnEvent("DRF_TEST_EVENT", function() secondRan = secondRan + 1 end)
+eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
+eventFrame:Fire("OnEvent", "DRF_TEST_EVENT")
+check(secondRan == 2 and #handlerErrors == errorsBefore + 1 and handlerErrors[#handlerErrors]:find("first handler fails"),
+  "a failing handler is reported once and the next handler still runs")
+check(logged("error, please report it: .*first handler fails"), "and the report shows in chat")
+
+-- An error while reading health is reported, not taken for hidden health.
+local realDead = UnitIsDeadOrGhost
+UnitIsDeadOrGhost = function() error("health reading broke") end
+local _, _, why = ns.HealTarget()
+check(why == "unknown" and logged("please report it: .*health reading broke"), "a health bug is reported, got " .. tostring(why))
+UnitIsDeadOrGhost = function() error("attempt to compare a secret value") end
+_, _, why = ns.HealTarget()
+check(why == "hidden", "a hidden value in a test counts as hidden health, got " .. tostring(why))
+UnitIsDeadOrGhost = realDead
+
+-- Macros name trained ranks only, even when /dr mode counts every rank up to your level.
+SlashCmdList.DOWNRANKFOREVER("mode level")
+level = 32 -- rank 6 is learnable at 32 but not trained
+ns.RefreshKnown()
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(hwMacro() and not hwMacro().body:find("Rank 6"),
+  "a macro never names an untrained rank, got " .. tostring(hwMacro() and hwMacro().body))
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+SlashCmdList.DOWNRANKFOREVER("mode known")
+level = 30
+ns.RefreshKnown()
+
+-- Nothing changes while the macro window is open.
+MacroFrame = NewObject("Frame", "MacroFrame")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(#macros == 0 and logged("close the macro window first"), "no macro made while the macro window is open")
+MacroFrame:Hide()
+MacroFrame = nil
+
+-- Full character macro slots.
+for i = 1, 18 do macros[i] = { name = "M" .. i, icon = 1, body = "" } end
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+check(logged("character macros are full %(18 of 18%)") and GetMacroIndexByName("DR Healing Wave") == 0,
+  "full macro slots are reported")
+for i = #macros, 1, -1 do macros[i] = nil end
+
+-- Names cut to 16 bytes stay whole characters, without a trailing space, and do not clash.
+local function fakeSpell(key, name) return { key = key, name = name, kind = "heal", ranks = { { id = 999900 } } } end
+local pain, death = fakeSpell("swp", "Слово Тьмы: Боль"), fakeSpell("swd", "Слово Тьмы: Смерть")
+check(ns.Macros.Name(pain) == "DR Слово Т" and ns.Macros.Name(death) == "DR Слово Т", "both cut to the same name")
+ns.charDB.macros.swp = ns.Macros.NameFor(pain)
+local deathName = ns.Macros.NameFor(death)
+check(deathName == "DR Слово2", "a clash gets a digit, got " .. tostring(deathName))
+ns.charDB.macros.swp = nil
+check(ns.Macros.Name(fakeSpell("hf", "Святой огонь")) == "DR Святой", "no trailing space")
+
+-- Macro text over the game's 255 characters falls back to the best rank alone.
+local long = fakeSpell("long", string.rep("Heal ", 30))
+local function fakeRes(n, verdict) return { rank = { rank = n, spell = long }, available = true, verdict = verdict } end
+local longBest, longFast = fakeRes(2, "best"), fakeRes(3, "fastest")
+local longBody = ns.Macros.Body(long, { best = longBest, fastest = longFast, results = { fakeRes(1, "keep"), longBest, longFast } })
+check(#longBody <= 255 and not longBody:find("mod:") and longBody:find("%(Rank 2%)$"),
+  "long macro text keeps only the best rank")
+
+-- Removing a spell's macro never deletes another spell's macro with the same cut name.
+ns.charDB.macros.swp = "DR Слово Т"
+macros[1] = { name = "DR Слово Т", icon = 1, body = "/cast Pain" }
+output = {}
+ns.Macros.Remove(death)
+check(GetMacroIndexByName("DR Слово Т") == 1 and ns.charDB.macros.swp == "DR Слово Т" and logged("there is no macro for"),
+  "removing Death leaves Pain's macro alone")
+ns.charDB.macros.swp = nil
+table.remove(macros, 1)
+
+-- A macro saved as true by an early test version gets its name at login.
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+ns.charDB.macros["healing-wave"] = true
+eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
+check(ns.charDB.macros["healing-wave"] == "DR Healing Wave", "an old saved entry is upgraded, got "
+  .. tostring(ns.charDB.macros["healing-wave"]))
+
+-- Removing waits while the macro window is open.
+MacroFrame = NewObject("Frame", "MacroFrame")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") > 0 and logged("close the macro window first"),
+  "no macro deleted while the macro window is open")
+MacroFrame:Hide()
+MacroFrame = nil
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+check(GetMacroIndexByName("DR Healing Wave") == 0, "removed once the window is closed")
+
+-- The glow skips a rank on your bars that you have not trained.
+local hw6Button = NewObject("CheckButton", "ActionButton4")
+hw6Button.action, actions[4], barButtons[4] = 4, { "spell", hw6.id }, hw6Button
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- rescans the bars
+world.health = 100 -- missing 900: none covers it; the biggest trained rank is rank 5
+ns.Glow.Invalidate()
+check(litButtons() == "3", "an untrained rank on the bars is never lit, got " .. litButtons())
+hw6Button:Hide()
+actions[4], barButtons[4] = nil, nil
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+
+-- Targeting yourself counts as you.
+world.health, world.selfTarget = 740, true
+GameTooltip:ClearLines()
+tooltipCallback(GameTooltip, { id = hw1.id })
+check(table.concat(GameTooltip.lines, "\n"):find("You are missing 260"), "targeting yourself: the tooltip speaks of you")
+GameTooltip:Fire("OnTooltipCleared")
+world.selfTarget = false
+
+-- What changes the amounts brings the glow up to date; unrelated spell data does not.
+world.health = 700 -- missing 300: rank 5 now; rank 3 covers it with a 20% talent
+ns.Glow.Invalidate()
+check(litButtons() == "3", "300 missing: rank 5")
+probe.talent = 1.2
+eventFrame:Fire("OnEvent", "SPELL_DATA_LOAD_RESULT", 12345, true)
+check(litButtons() == "3", "data for an unrelated spell changes nothing")
+eventFrame:Fire("OnEvent", "SPELL_DATA_LOAD_RESULT", hw3.id, true)
+check(litButtons() == "2", "data for one of your ranks refreshes the glow, got " .. litButtons())
+probe.talent = 1
+eventFrame:Fire("OnEvent", "PLAYER_EQUIPMENT_CHANGED")
+check(litButtons() == "3", "a gear change refreshes the glow, got " .. litButtons())
+probe.talent = 1.2
+SlashCmdList.DOWNRANKFOREVER("numbers game")
+check(litButtons() == "2", "/dr numbers refreshes the glow, got " .. litButtons())
+probe.talent = 1
+SlashCmdList.DOWNRANKFOREVER("mode known")
+check(litButtons() == "3", "/dr mode refreshes the glow, got " .. litButtons())
+
+-- /dr helper says when the game hides health.
+issecretvalue = function() return true end
+ns.Glow.Request()
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("hides that health"), "/dr helper says health is hidden")
+issecretvalue = nil
+world.health = 740
+ns.Glow.Request()
+
+-- Forever hides current health even out of combat, but not the maximum. The
+-- glow then hands the game one step curve per button; the game turns the
+-- hidden health into each button's alpha. Here the mock plays the game.
+local curvesMade = 0
+C_CurveUtil = {
+  CreateCurve = function()
+    curvesMade = curvesMade + 1
+    local curve = { points = {} }
+    function curve:SetType(curveType) self.type = curveType end
+    function curve:AddPoint(x, y)
+      local last = self.points[#self.points]
+      refuse(not last or x > last[1], "curve points out of order")
+      self.points[#self.points + 1] = { x, y }
+    end
+    return curve
+  end,
+}
+Enum.LuaCurveType = { Linear = 0, Step = 1 }
+function UnitHealthPercent(unit, usePredicted, curve)
+  local percent = world.health / world.maxHealth
+  if not curve then return percent end
+  refuse(curve.type == Enum.LuaCurveType.Step, "a step curve")
+  local value = 0 -- a step holds its value from its point to the next one
+  for _, point in ipairs(curve.points) do
+    if percent >= point[1] then value = point[2] end
+  end
+  return value
+end
+issecretvalue = function(value) return value == world.health and value ~= world.maxHealth end
+local function alphas()
+  local out = {}
+  for i = 1, 3 do out[i] = tostring(ns.Glow.TestAlpha(barButtons[i]) or "-") end
+  return table.concat(out, ",")
+end
+-- Bars: rank 1 (heals 70), rank 3 (261), rank 5 (499); maximum health 1000.
+world.health = 740 -- missing 260
+ns.Glow.Invalidate()
+check(alphas() == "0,1,0", "hidden health, 260 missing: the game lights rank 3, got " .. alphas())
+world.health = 950 -- missing 50
+ns.Glow.Request()
+check(alphas() == "1,0,0", "50 missing: rank 1, got " .. alphas())
+world.health = 600 -- missing 400: only rank 5 covers it
+ns.Glow.Request()
+check(alphas() == "0,0,1", "400 missing: rank 5, got " .. alphas())
+world.health = 300 -- missing 700: none covers it, the biggest
+ns.Glow.Request()
+check(alphas() == "0,0,1", "700 missing: the biggest, rank 5, got " .. alphas())
+world.health = 740
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+check(alphas() == "0,1,0", "a health event asks the game again, got " .. alphas())
+world.target = false -- no target: your own health, hidden the same way
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "no target: the curves follow your own health, got " .. alphas())
+world.target = true
+
+-- An enemy targeted: the heal goes to you, so the curves follow your health.
+world.friendly = false
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "enemy target: the curves follow your own health, got " .. alphas())
+check(ns.Glow.DebugText():find("^glow: curves, unit player %(hidden%), max health 1000"),
+  "the glow's record shows the curves on you, got " .. ns.Glow.DebugText())
+world.friendly = true
+
+-- A friendly target outside your group: the game evaluates the curves, so it glows too.
+world.inGroup = false
+eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+check(alphas() == "0,1,0", "friendly target outside the group: curves, got " .. alphas())
+check(ns.Glow.DebugText():find("unit target %(hidden%)"), "the record shows the target")
+world.inGroup = true
+
+-- A curve the game refuses is counted, with its error.
+local realPercent = UnitHealthPercent
+UnitHealthPercent = function() error("not allowed here") end
+ns.Glow.Request()
+check(alphas() == "0,0,0" and ns.Glow.DebugText():find("3 curve and 0 brightness refusals")
+  and ns.Glow.DebugText():find("last: curve: .*not allowed here"), "refusals are recorded, got " .. ns.Glow.DebugText())
+UnitHealthPercent = realPercent
+ns.Glow.Request()
+check(alphas() == "0,1,0", "the glow comes back")
+
+-- In combat the game may refuse or hide what a slot holds: the glow uses
+-- the ranks it read there before.
+world.combat = true
+local realActionInfo = GetActionInfo
+GetActionInfo = function() error("not in combat") end
+ns.Glow.Request()
+check(alphas() == "0,1,0", "in combat with refused slots, the remembered ranks glow, got " .. alphas())
+check(table.concat(ns.Glow.BarLines(), "\n"):find("last scan in combat: [^\n]*the slots hold error 3; 0 in the addon's data,"
+  .. " 0 heal ranks read, 3 remembered"), "the scan says the ranks came from memory, got "
+  .. table.concat(ns.Glow.BarLines(), "\n"))
+GetActionInfo = realActionInfo
+local slotHiding = issecretvalue
+issecretvalue = function(value) return value == "spell" or value == "macro" or slotHiding(value) end
+ns.Glow.Request()
+check(alphas() == "0,1,0", "in combat with secret slots, the remembered ranks glow, got " .. alphas())
+issecretvalue = slotHiding
+-- A slot that reads as another spell in combat is not overruled by memory.
+actions[1] = { "spell", 2645 }
+ns.Glow.Request()
+check(alphas():sub(1, 1) == "-", "a slot now holding another spell does not glow, got " .. alphas())
+actions[1] = { "spell", hw1.id }
+-- A heal dragged off the bar in combat: the slot reads empty, so it stops glowing.
+GetActionInfo = function() return nil end
+ns.Glow.Request()
+check(alphas() == "-,-,-", "slots that read empty in combat do not glow, got " .. alphas())
+GetActionInfo = realActionInfo
+world.combat = false
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(alphas() == "0,1,0", "out of combat the slots are read again, got " .. alphas())
+-- Out of combat, a slot the game does not answer for keeps its memory.
+GetActionInfo = function() error("not now") end
+ns.Glow.Request()
+GetActionInfo = realActionInfo
+check(table.concat(ns.Glow.BarLines(), "\n"):find("3 slots remembered with a heal rank"),
+  "an unanswered slot is not forgotten, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+ns.Glow.Request()
+
+-- Bartender4 hides the default bars and shows its own buttons, made by
+-- LibActionButton: the glow finds them through the library.
+check(lab.callbacks.OnButtonCreated and lab.callbacks.OnButtonUpdate, "the glow listens to the button library")
+for i = 1, 3 do
+  barButtons[i].shown = false
+  local button = NewObject("CheckButton", "BT4Button" .. i)
+  button.action = i
+  lab.buttons[i] = button
+end
+lab.callbacks.OnButtonCreated("OnButtonCreated", lab.buttons[3])
+local function labAlphas()
+  local out = {}
+  for i = 1, 3 do out[i] = tostring(ns.Glow.TestAlpha(lab.buttons[i]) or "-") end
+  return table.concat(out, ",")
+end
+check(labAlphas() == "0,1,0" and alphas() == "-,-,-", "Bartender's buttons glow, the hidden default ones not, got "
+  .. labAlphas() .. " and " .. alphas())
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("and 3 from bar addons found"), "/dr helper counts the bar addon's buttons")
+-- A form switch pages the bar in combat: the library updates the button's slot.
+world.combat = true
+lab.buttons[3].action = 73 -- a form's page, without heals
+lab.callbacks.OnButtonUpdate("OnButtonUpdate", lab.buttons[3])
+check(labAlphas() == "0,1,-", "a paged button follows its new slot, got " .. labAlphas())
+world.combat = false
+lab.buttons[3].action = 3
+lab.buttons = {}
+for i = 1, 3 do barButtons[i].shown = true end
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(alphas() == "0,1,0", "back on the default bars, got " .. alphas())
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("glow: curves"), "/dr health includes the glow's record")
+local function savedOf(kind)
+  local found = {}
+  for _, entry in ipairs(ns.db.healthChecks or {}) do
+    if entry.kind == kind then found[#found + 1] = entry end
+  end
+  return found
+end
+local healthSaved = savedOf("health")
+local savedText = healthSaved[1] and table.concat(healthSaved[1].lines, "\n") or ""
+check(#healthSaved == 1 and savedText:find("\nglow: curves") and savedText:find("\nbars: 3 heal ranks on visible buttons")
+  and savedText:find("shapeshift form: "), "and saves it, with the glow's record and the bars")
+check(savedText:find("last scan out of combat: [^\n]*, %d+ buttons, 3 visible, 3 with a slot; the slots hold macro 1,"
+  .. " spell 2; 3 in the addon's data, 3 heal ranks read, 0 remembered") and savedText:find("\nlast scan in combat: "),
+  "the bar lines count each step of the scan, got " .. savedText)
+check(savedText:find("3 slots remembered with a heal rank")
+  and savedText:find("slot 1 remembered Healing Wave rank 1: the game says now spell %d+ nil; shown on ActionButton1")
+  and savedText:find("slot 2 remembered Healing Wave rank 3: the game says now macro 7 nil; shown on ActionButton2"),
+  "the bar lines say what each remembered heal slot holds, got " .. savedText)
+-- The game might hide what a slot holds: that shows as secret.
+local curveHidingNow = issecretvalue
+issecretvalue = function(value) return value == hw1.id or curveHidingNow(value) end
+check(table.concat(ns.Glow.BarLines(), "\n"):find("the game says now spell secret"), "a hidden action slot shows as secret")
+issecretvalue = curveHidingNow
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(#savedOf("helper") >= 1 and savedOf("helper")[#savedOf("helper")].lines[2]:find("^glow: "),
+  "/dr helper saves its lines too")
+
+-- A failing check saves its error, so it reaches the developers.
+local realHealTarget = ns.HealTarget
+ns.HealTarget = function() error("health check broke") end
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+ns.HealTarget = realHealTarget
+local failed = savedOf("health")
+check(failed[#failed].lines[1]:find("the check failed: .*health check broke") and logged("please report it"),
+  "a failing /dr health saves and reports its error")
+
+-- A hidden value is never written to disk as is.
+local curveHiding = issecretvalue
+issecretvalue = function(value) return value == "a hidden line" end
+local entry = ns.SaveCheck("test", { "a hidden line", "a plain line" })
+issecretvalue = curveHiding
+check(entry.lines[1] == "(hidden by the game)" and entry.lines[2] == "a plain line", "hidden lines are saved as plain text")
+ns.db.healthChecks = nil
+world.target = true
+-- A new maximum health needs new curves: one per button, then reused, also
+-- after the ranks are worked out again.
+curvesMade = 0
+world.maxHealth = 1001 -- 740 health: missing 261, exactly what rank 3 heals
+eventFrame:Fire("OnEvent", "UNIT_MAXHEALTH", "target")
+local made = curvesMade
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+ns.Glow.Invalidate()
+check(made == 3 and curvesMade == made, "one curve per button, made once and reused, made " .. curvesMade)
+check(alphas() == "0,1,0", "a rank that heals exactly what is missing is picked, got " .. alphas())
+world.maxHealth = 1000
+ns.Glow.Request()
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("it lights the right one itself"), "/dr helper says the game lights the button")
+world.health = 1000 -- full: nothing shows
+ns.Glow.Request()
+check(alphas() == "-,-,-", "full health shows nothing, got " .. alphas())
+issecretvalue = function() return true end -- the maximum hidden too (an enemy): no curves
+world.health = 740
+ns.Glow.Request()
+check(alphas() == "-,-,-", "with the maximum hidden too, nothing shows")
+issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType = nil, nil, nil, nil
+ns.Glow.Invalidate()
+
+-- /dr health asks for each value on its own and saves what it found.
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("player: health 740, max 1000, dead false") and logged("the addon reads: target missing 260"),
+  "/dr health lists the values")
+check(logged("target: exists true, can assist true, is you false, in party true"), "/dr health lists the target checks")
+issecretvalue = function(value) return value == 740 end -- only the current health is hidden
+output = {}
+SlashCmdList.DOWNRANKFOREVER("health")
+check(logged("player: health secret, max 1000") and logged("the addon reads: nothing %(hidden%)"),
+  "/dr health shows which value is hidden")
+issecretvalue = nil
+local savedHealth = {}
+for _, saved in ipairs(ns.db.healthChecks) do
+  if saved.kind == "health" then savedHealth[#savedHealth + 1] = saved end
+end
+check(#savedHealth == 2 and #savedHealth[2].lines >= 5, "the checks are saved")
+
+-- Turning macros off says the kept ones stop updating.
+SlashCmdList.DOWNRANKFOREVER("macro healing wave")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+check(logged("no longer updated while macros are off"), "turning macros off says the macros stop updating")
+check(ns.Macros.StatusText():find("not updated while macros are off"), "status says so too")
+SlashCmdList.DOWNRANKFOREVER("helper both")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+
+-- The window: helper dropdown and macro button.
+SlashCmdList.DOWNRANKFOREVER("healing wave")
+check(frame:IsShown(), "window open on Healing Wave")
+check(frame.macroText.text == "A macro would cast: no modifier Rank 3, Shift Rank 5, Ctrl Rank 1",
+  "the window says what a macro would cast, got " .. tostring(frame.macroText.text))
+frame.macroButton:Fire("OnClick")
+check(GetMacroIndexByName("DR Healing Wave") > 0 and frame.macroButton.text == "Update macro"
+  and frame.macroText.text:find("^Your macro casts"), "Make macro in the window")
+labels = {}
+for _, entry in ipairs(frame.helperDropdown.menuEntries) do labels[#labels + 1] = entry.text end
+check(table.concat(labels, ",") == "Glow on bars,Modifier macros,Glow and macros,No helpers",
+  "helper dropdown entries, got " .. table.concat(labels, ","))
+check(frame.helperDropdown.text == "Glow and macros", "helper dropdown shows the setting")
+frame.helperDropdown.menuEntries[4].select()
+check(ns.db.helper == "off" and frame.helperDropdown.text == "No helpers" and litButtons() == "",
+  "picking No helpers turns both off")
+SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
+SlashCmdList.DOWNRANKFOREVER("helper glow")
+SlashCmdList.DOWNRANKFOREVER("") -- close the window
+world.health = 740
+
+-- After a /reload without a restart the new helper files are missing.
+local savedMacros = ns.Macros
+ns.Macros = nil
+output = {}
+SlashCmdList.DOWNRANKFOREVER("macro list")
+check(logged("restart the game fully"), "without the helper files, /dr macro asks for a restart")
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("restart the game fully"), "and /dr helper too")
+SlashCmdList.DOWNRANKFOREVER("healing wave")
+check(not frame.macroButton:IsShown(), "the macro button hides without the helper files")
+SlashCmdList.DOWNRANKFOREVER("") -- close the window
+ns.Macros = savedMacros
 
 -- Probe: every Shaman rank, compared with the model.
 level = 30
@@ -749,6 +1462,25 @@ DownrankForeverDB = 42
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 check(type(ns.db) == "table" and ns.db == DownrankForeverDB and ns.db.tooltip == true,
   "a saved variable that is not a table is replaced")
+
+-- Nothing went wrong behind the addon's error handling, beyond the
+-- deliberate test errors.
+local expected = { "test failure", "first handler fails", "health reading broke", "health check broke" }
+local function isExpected(message)
+  for _, text in ipairs(expected) do
+    if message:find(text, 1, true) then return true end
+  end
+  return false
+end
+for _, message in ipairs(reports) do
+  check(isExpected(message), "unexpected error report: " .. message)
+end
+for _, message in ipairs(handlerErrors) do
+  check(isExpected(message), "unexpected error: " .. message)
+end
+for _, what in ipairs(violations) do
+  check(false, "the game would refuse: " .. what)
+end
 
 print(failures == 0 and "smoke test passed" or (failures .. " smoke failures"))
 os.exit(failures == 0 and 0 or 1)

@@ -10,9 +10,31 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
   - what this rank heals or deals at your level and spell power, per mana and per second of casting
   - how much of its spell power bonus it still keeps, and when that runs out
   - your best rank for mana (gold) and your best DPS or HPS rank (blue), and how this rank compares
-  - with a friendly party or raid member targeted, the cheapest rank that covers their missing health: with its direct heal, or over time for a heal over time like Renew
+  - the cheapest rank that covers the missing health of whoever the heal would land on, with its direct heal, or over time for a heal over time like Renew. That is a friendly party or raid member you target, or you when you have no friendly target.
 - **`/dr` opens a rank table** for every spell of your class. It lists each rank's mana, cast time, amount, per mana, per second and bonus kept, and marks it *Best for mana*, *Best DPS* (or *HPS*), both, *Worth a slot*, *Less efficient* or *Not trained*. You can type another level or spell power to plan ahead (for example level 60 with 860 Spell Healing) and pick another class from the dropdown; those views are estimated from the data, and the table says which you are looking at. You can drag a row to an action bar, or shift-click it to put `/cast Healing Wave(Rank 3)` in chat.
 - **On level up** it lists the ranks on your action bars that have started losing their bonus (`/dr check` does the same at any time).
+
+### One-button helpers
+
+The game does not let an addon choose what you cast: casting must come from your key press, and macros cannot check health. Within those rules, two helpers get close. Choose them in the `/dr` window's second dropdown or with `/dr helper`: **Glow on bars** (the default), **Modifier macros**, **Glow and macros**, or **No helpers**.
+
+- **Glow on bars.** Put a few ranks of a heal on your action bars: the default ones, or those of a bar addon built on LibActionButton, such as Bartender4 (ElvUI should work too, but is not tested). While someone is missing health, the button holding the cheapest of those ranks whose direct heal covers it pulses white. When none covers it, the biggest rank pulses.
+  - It updates live, also in combat. If the game stops saying what a button holds during a fight, the glow goes by what it read there before the fight.
+  - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
+  - Each direct heal on your bars gets its own glow; heals over time are left out.
+  - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
+  - In Forever any friendly target works, as long as the game shows its maximum health.
+  - On clients that show health directly, only you and your group do, because other players' health is only a percentage there.
+- **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
+  - No modifier casts the best rank for mana.
+  - Shift casts the best rank per second.
+  - Ctrl casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect. It is Ctrl rather than Alt because Alt is the game's self-cast key.
+
+  Clicking the macro works with any modifier. If you bind it to a key, avoid number keys you also use with Shift or Ctrl: by default Shift+1 to 6 switch action bar pages and Ctrl+1 to 0 press pet buttons, and the game uses those bindings before the macro sees the modifier. Either bind the macro to another key, or clear those bindings in Key Bindings.
+
+  The macro only ever names ranks you have trained. The addon rewrites it as you train ranks, level and change gear. The game only allows that out of combat, and the addon also waits while the macro window is open, so a change can wait for the fight to end or for the window to close. If you delete the macro yourself, the addon stops keeping it rather than making it again. While the helper setting leaves macros off, your macros stay on your bars but are not updated.
+
+After updating to a version with new files, restart the game fully: a `/reload` does not load new addon files. `/dr helper` says so if they are missing.
 
 Covered: priest, druid, paladin, shaman, mage and warlock heals, shields and damage spells, 68 spells and 424 ranks. Hurricane, Consecration, Blizzard and Rain of Fire are not covered yet: their damage comes from separate area effects the data build does not read.
 
@@ -41,6 +63,11 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr alerts` / `/dr alerts on` / `off` | toggle the level-up check, or turn it on or off |
 | `/dr mode known` / `/dr mode level` | count ranks from your spellbook (default), or every rank up to your level |
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
+| `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
+| `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
+| `/dr macro <spell>` | make a modifier macro for that spell and keep it up to date |
+| `/dr macro list` / `/dr macro remove <spell>` | list the macros kept up to date, or delete one |
+| `/dr health` | show which health values the game lets addons read right now; the last 10 checks are saved for the developers |
 | `/dr probe` / `/dr probe <spell>` | record what the game itself reports for each rank (see below) |
 
 `/downrank` works too.
@@ -74,6 +101,13 @@ Crits raise every rank by the same share, so they do not change which rank is be
 - The beta measurements stray from the rule for a few rank 1 spells. Healing Touch 1 and Holy Light 1 behave as if learned at level 0, and Healing Wave 1 fades a bit faster. The planner uses the rule, like the site.
 - The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
+- The glow works with the default action bars and with bar addons built on LibActionButton: Bartender4 is tested, ElvUI is not. Other bar addons, such as Dominos, use their own buttons, and the addon does not find those.
+- Forever runs on the newer game engine, which hides numbers from addons. `/dr health` showed that your current health is hidden at all times, in and out of combat. Your maximum health is readable; an enemy's is hidden too.
+  - So the tooltip's missing-health line cannot appear in Forever.
+  - The glow still works, through curves the game evaluates itself (see the glow above).
+  - Without a readable maximum health, as for an enemy, there is no glow.
+  - `/dr helper` tells you which way the glow is working.
+  - In combat the game also hides your spell power, and may hide a spell's description, mana cost and cast time. The addon then uses what the game showed before the fight: your spell power and each spell's numbers, talents included. For a spell the game never showed, it uses its own data. A buff that starts mid-fight counts from the next fight on.
 
 ## Development
 
@@ -84,6 +118,8 @@ Live.lua                     reads amounts, mana and cast times from the game
 Core.lua                     settings, spellbook, spell power, bar check, commands
 Tooltip.lua                  the tooltip block
 UI.lua                       the /dr window
+Glow.lua                     lights up the action button holding the rank to cast
+Macros.lua                   modifier macros kept up to date (DR <spell>)
 Probe.lua                    /dr probe
 tools/spells.json            which spell IDs make up each spell, by class (maintained by hand)
 tools/extract-db2.js         reads the client's spell tables into tools/forever.json

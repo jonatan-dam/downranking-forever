@@ -106,12 +106,32 @@ local function RequestLoad(id)
   end
 end
 
+-- The game's last readable answers, by spell ID. Forever can hide them in
+-- combat; then the ones from before the fight are used. They hold your
+-- talents, which the data leaves out, and the spell power of that moment,
+-- which is also the one used in combat (see ns.GetPlayerPower).
+local shown = { text = {}, cost = {}, cast = {} }
+
+-- A readable answer is kept; a hidden one gives the last kept.
+local function Keep(store, id, value, hidden)
+  if hidden then return store[id] end
+  if value ~= nil then store[id] = value end
+  return value
+end
+
 function ns.GameDescription(id)
   local fn = (C_Spell and C_Spell.GetSpellDescription) or GetSpellDescription
   if not fn then return nil end
   local ok, text = pcall(fn, id)
-  if ok and type(text) == "string" and text ~= "" then return text end
+  if ok and not ns.Readable(text) then return shown.text[id] end
+  if ok and type(text) == "string" and text ~= "" then return Keep(shown.text, id, text) end
   RequestLoad(id)
+end
+
+-- A number the game shows: the number, or nil and true when it is hidden.
+local function ShownNumber(value)
+  if not ns.Readable(value) then return nil, true end
+  if type(value) == "number" then return value end
 end
 
 -- Mana cost, after talents.
@@ -119,9 +139,14 @@ function ns.GameManaCost(id)
   local fn = (C_Spell and C_Spell.GetSpellPowerCost) or GetSpellPowerCost
   if not fn then return nil end
   local ok, costs = pcall(fn, id)
-  if not ok or type(costs) ~= "table" then return nil end
+  if not ok then return nil end
+  if not ns.Readable(costs) then return shown.cost[id] end
+  if type(costs) ~= "table" then return nil end
   for _, cost in ipairs(costs) do
-    if cost.type == 0 or cost.name == "MANA" then return cost.cost end
+    if type(cost) == "table" then
+      if not (ns.Readable(cost.type) and ns.Readable(cost.name)) then return shown.cost[id] end
+      if cost.type == 0 or cost.name == "MANA" then return Keep(shown.cost, id, ShownNumber(cost.cost)) end
+    end
   end
 end
 
@@ -129,11 +154,15 @@ end
 function ns.GameCastTime(id)
   if C_Spell and C_Spell.GetSpellInfo then
     local ok, info = pcall(C_Spell.GetSpellInfo, id)
-    return ok and type(info) == "table" and info.castTime or nil
+    if not ok then return nil end
+    if not ns.Readable(info) then return shown.cast[id] end
+    if type(info) ~= "table" then return nil end
+    return Keep(shown.cast, id, ShownNumber(info.castTime))
   end
   if GetSpellInfo then
     local ok, _, _, _, castTime = pcall(GetSpellInfo, id)
-    return ok and castTime or nil
+    if not ok then return nil end
+    return Keep(shown.cast, id, ShownNumber(castTime))
   end
 end
 
