@@ -17,13 +17,17 @@ These need your accounts, so only you can do them.
    ## X-Curse-Project-ID: 123456
    ```
 4. **Create a CurseForge API token** in your CurseForge account settings, under *API Tokens*.
-5. **Store the token on GitHub, where only a release can read it.**
-   1. In the repository, open Settings > Environments > New environment and name it `release`.
-   2. Under *Deployment branches and tags*, choose *Selected branches and tags*, then add a rule of type *Tag* with the pattern `v*`.
-   3. Under *Environment secrets*, add a secret named `CF_API_KEY` and paste the token.
-   4. If you stored the token earlier as a repository secret (Settings > Secrets and variables > Actions), delete that copy.
+5. **Store the token on GitHub.** In the repository, open Settings > Secrets and variables > Actions > New repository secret. Name it `CF_API_KEY` and paste the token. Only the packager step of the release workflow is given it, and pull requests from forks never see it.
 6. **Keep workflows read-only by default.** Under Settings > Actions > General > Workflow permissions, choose *Read repository contents and packages permissions*. The release job asks for the one write permission it needs (creating the GitHub release) itself, so it still works.
-7. **Optional, if anyone else gets write access:** under Settings > Rules > Rulesets, add a tag ruleset for `v*` that only you can bypass. Then only you can start a release.
+
+**Going further,** once the repository is public, or on a paid GitHub plan (a private repository on GitHub Free has neither feature):
+
+- **Only version tags can read the token.**
+  1. Create an environment named `release` (Settings > Environments).
+  2. Under *Deployment branches and tags*, choose *Selected branches and tags* and add a *Tag* rule `v*`.
+  3. Move the `CF_API_KEY` secret into it as an environment secret, and delete the repository secret.
+  4. Add `environment: release` to the `release` job in `.github/workflows/release.yml`.
+- **If anyone else gets write access:** under Settings > Rules > Rulesets, add a tag ruleset for `v*` that only you can bypass. Then only you can start a release.
 
 ## Each release
 
@@ -45,8 +49,7 @@ Without the `CF_API_KEY` secret or the project ID, the workflow still builds the
 How the workflows are protected:
 
 - **Read-only by default:** the workflows' token can only read, except in the release job, which may create the GitHub release.
-- **Tokens:** the CurseForge and GitHub tokens are given only to the packager step, never to the test job or to `npm`.
-- **Environment:** the CurseForge token sits in the `release` environment, which only version tags can use.
+- **Tokens:** the CurseForge token is given only to the packager step, never to the test job or to `npm`. The GitHub token is also given to the packager step, for the release. Checkout uses it only to read the repository, and does not keep it.
 - **Forks:** pull requests from forks run the tests without any secrets, and the workflows never use `pull_request_target`.
 - **Pinned actions:** each action is pinned to a full commit hash, so a moved or hijacked tag on GitHub cannot change what runs.
 - **Credentials:** checkout leaves no credentials in the working copy.

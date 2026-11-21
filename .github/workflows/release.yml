@@ -10,9 +10,7 @@
 #
 # Hardened (CLAUDE.md, "Security"): the token can only read except in the
 # release job, actions are pinned to a commit, checkout keeps no credentials,
-# npm runs no install scripts, and the tokens reach only the packager step.
-# The CurseForge token lives in the "release" environment, which RELEASING.md
-# limits to version tags.
+# npm runs no install scripts, and the secrets reach only the packager step.
 name: Release
 
 on:
@@ -37,7 +35,6 @@ jobs:
   release:
     needs: test
     runs-on: ubuntu-latest
-    environment: release
     permissions:
       contents: write # create the GitHub release
     steps:

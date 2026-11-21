@@ -165,7 +165,7 @@ The CSVs are downloaded into `tools/db2/` (git-ignored). When this replaced the 
 The tests run in Node, with nothing else to install:
 
 ```
-npm install
+npm ci --ignore-scripts
 npm test
 ```
 
