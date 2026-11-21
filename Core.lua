@@ -86,10 +86,22 @@ function ns.Print(msg)
   DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Downrank Forever:|r " .. msg)
 end
 
--- Text the player typed, quoted for a chat line. "|" is doubled, so it shows
--- as typed instead of starting an escape code (a colour, link or texture).
+-- Text the player typed, quoted for a chat line. Every "|" is doubled, so it
+-- shows as typed instead of starting an escape code (a colour, link or
+-- texture). A "||" the chat box already escaped is undone first, so it does
+-- not show twice.
 function ns.Quote(text)
-  return '"' .. (tostring(text):gsub("|", "||")) .. '"'
+  local plain = tostring(text):gsub("||", "|")
+  return '"' .. (plain:gsub("|", "||")) .. '"'
+end
+
+-- Text safe for macro text and the chat box: a readable, non-empty string
+-- with no control character (a line break would start a new macro line) and
+-- no "|" (which starts an escape code). The bytes are listed rather than
+-- using %c, so letters of other alphabets pass whatever the locale.
+function ns.IsPlainText(text)
+  if type(text) ~= "string" or not ns.Readable(text) then return false end
+  return text ~= "" and not text:find("[%z\1-\31\127|]")
 end
 
 function ns.Round(x)
@@ -104,21 +116,16 @@ function ns.Color(hex, text)
   return "|cff" .. hex .. text .. "|r"
 end
 
+-- "Rank 2" in the client's language. It goes into macro text, so the client's
+-- word is used only when it is plain text.
 function ns.RankLabel(rank)
-  return (RANK or "Rank") .. " " .. rank.rank
+  return (ns.IsPlainText(RANK) and RANK or "Rank") .. " " .. rank.rank
 end
 
 local nameCache = {}
 -- Localized spell name, falling back to the English name from the data.
--- Spell names go into macro text and the chat box, so only a plain name is
--- used: a readable string with no line break (which would start a new macro
--- line), no other control character and no "|" (which starts an escape code).
-local function PlainName(name)
-  if type(name) ~= "string" or not ns.Readable(name) then return nil end
-  if name == "" or name:find("[%c|]") then return nil end
-  return name
-end
-
+-- Spell names go into macro text and the chat box, so the client's name is
+-- used only when it is plain text (ns.IsPlainText).
 function ns.GetSpellName(spell)
   local name = nameCache[spell]
   if name then return name end
@@ -128,8 +135,7 @@ function ns.GetSpellName(spell)
   elseif GetSpellInfo then
     name = GetSpellInfo(id)
   end
-  name = PlainName(name)
-  if name then
+  if ns.IsPlainText(name) then
     nameCache[spell] = name
     return name
   end
@@ -754,9 +760,13 @@ local function LoadSettings()
   local char = DownrankForeverCharDB
   if type(char.macros) ~= "table" then char.macros = {} end
   -- [spell key] = the macro's name. An early test version saved true; Macros
-  -- turns that into the name at login.
+  -- turns that into the name at login. A name is kept only if the addon could
+  -- have made it ("DR ", at most 16 bytes, plain text): the addon rewrites and
+  -- deletes the macro of that name, so any other name could be one of the
+  -- player's own macros.
   for key, value in pairs(char.macros) do
-    local valid = type(key) == "string" and (value == true or (type(value) == "string" and value ~= ""))
+    local valid = type(key) == "string" and (value == true or (ns.IsPlainText(value)
+      and #value <= 16 and value:sub(1, 3) == "DR "))
     if not valid then char.macros[key] = nil end
   end
   ns.charDB = char
