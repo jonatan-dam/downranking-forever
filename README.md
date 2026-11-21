@@ -19,7 +19,8 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 The game does not let an addon choose what you cast: casting must come from your key press, and macros cannot check health. Within those rules, two helpers get close. Choose them in the `/dr` window's second dropdown or with `/dr helper`: **Glow on bars** (the default), **Modifier macros**, **Glow and macros**, or **No helpers**.
 
 - **Glow on bars.** Put a few ranks of a heal on your default action bars. While someone is missing health, the addon lights up the button holding the cheapest of those ranks whose direct heal covers it, or the biggest rank when none does.
-  - It updates live, also in combat, as long as the game lets addons read that health (see Caveats).
+  - It updates live, also in combat.
+  - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
   - Each direct heal on your bars gets its own glow; heals over time are left out.
   - The heal goes to your friendly target, or to you when you have none. Health is exact only for you and your group, so a friendly player outside your group gets no glow.
 - **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
@@ -99,7 +100,11 @@ Crits raise every rank by the same share, so they do not change which rank is be
 - The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 - The glow works with the default action bars only. Bar addons such as Bartender or Dominos use their own buttons, and the addon does not find those.
-- Forever runs on the newer game engine, which can hide numbers from addons in combat. One installed Forever addon says other players' mana is hidden that way, and others check health for it. If the game hides your target's health, there is no glow and no missing-health line. That may be the case for party members in combat; it has not been tested in a group fight yet. `/dr helper` tells you when health is hidden.
+- Forever runs on the newer game engine, which hides numbers from addons. `/dr health` showed that your current health is hidden at all times, in and out of combat. Your maximum health is readable; an enemy's is hidden too.
+  - So the tooltip's missing-health line cannot appear in Forever.
+  - The glow still works, through curves the game evaluates itself (see the glow above).
+  - Without a readable maximum health, as for an enemy, there is no glow.
+  - `/dr helper` tells you which way the glow is working.
 
 ## Development
 

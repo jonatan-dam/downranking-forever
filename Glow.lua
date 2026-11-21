@@ -4,6 +4,17 @@
 -- on your bars covers it, it lights the biggest one. This only shows
 -- information: you still press the button, which is all an addon may do.
 -- On with /dr helper glow or both.
+--
+-- Two ways to light it:
+--   direct  where the game lets addons read health, the addon picks the rank
+--   curves  Forever hides current health from addons, even out of combat.
+--           There the addon works out, for each rank on your bars, the range
+--           of health percent in which that rank is the one to cast (it can:
+--           maximum health stays readable). It gives the game a step curve
+--           per button, 1 in that range and 0 outside, and the game turns
+--           the hidden health into each button's brightness. The addon never
+--           learns the health or which button shines. Forever addons such as
+--           HealerTrafficLight and ThreatPlates work the same way.
 local _, ns = ...
 
 local Glow = {}
@@ -18,13 +29,15 @@ local BAR_PREFIXES = {
 
 local BORDER = "Interface\\Buttons\\UI-ActionButton-Border"
 local CACHE_SECONDS = 5 -- spell power buffs come and go; analyses refresh at least this often
+local FULL = 0.9999999  -- health percent just below full: nothing glows at full health
 
 local buttons = {}  -- action buttons found
 local overlays = {} -- [button] = overlay frame
-local lit = {}      -- [button] = true while lit
+local lit = {}      -- [button] = true while its overlay shows (directly lit, or brightness set by a curve)
 local cache, cacheTime = {}, nil
+local curves = {}   -- [key] = curve, made again when the analyses are
 local pending = false
-local lastCounts = { heals = 0, lit = 0 }
+local lastCounts = { heals = 0, lit = 0, curved = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
 
@@ -61,7 +74,8 @@ local function FindButtons()
 end
 
 -- A pulsing border over the button. Made out of combat only: in combat the
--- addon just shows and hides overlays it already has.
+-- addon just shows and hides overlays it already has. The pulse runs on the
+-- border texture, so the frame's own alpha stays free for the curves.
 local function Overlay(button)
   local overlay = overlays[button]
   if overlay or InCombatLockdown() then return overlay end
@@ -79,7 +93,7 @@ local function Overlay(button)
   border:SetPoint("CENTER")
   overlay:Hide()
 
-  local pulse = overlay.CreateAnimationGroup and overlay:CreateAnimationGroup()
+  local pulse = border.CreateAnimationGroup and border:CreateAnimationGroup()
   if pulse then
     local fade = pulse:CreateAnimation("Alpha")
     if fade then
@@ -100,21 +114,30 @@ local function PrepareOverlays()
   for _, button in ipairs(buttons) do Overlay(button) end
 end
 
-local function SetLit(button, on)
-  local overlay = on and Overlay(button) or overlays[button]
+-- Shows the overlay at the given alpha (1 when lit directly, or the value a
+-- curve gave), or hides it. A curve's alpha is hidden from the addon: it is
+-- only stored and passed on, never compared.
+local function SetGlow(button, show, alpha)
+  local overlay = show and Overlay(button) or overlays[button]
   if not overlay then return false end
-  if on and not overlay:IsShown() then
+  if not show then
+    if overlay:IsShown() then
+      if overlay.pulse then overlay.pulse:Stop() end
+      overlay:Hide()
+    end
+    return true
+  end
+  if not pcall(overlay.SetAlpha, overlay, alpha) then pcall(overlay.SetAlpha, overlay, 0) end
+  overlay.gameAlpha = alpha -- read by the tests only: in game it is hidden
+  if not overlay:IsShown() then
     overlay:Show()
     if overlay.pulse then overlay.pulse:Play() end
-  elseif not on and overlay:IsShown() then
-    if overlay.pulse then overlay.pulse:Stop() end
-    overlay:Hide()
   end
   return true
 end
 
 local function ClearAll()
-  for button in pairs(lit) do SetLit(button, false) end
+  for button in pairs(lit) do SetGlow(button, false) end
   wipe(lit)
 end
 
@@ -126,6 +149,7 @@ local function Analysis(spell)
   local now = GetTime and GetTime() or 0
   if not cacheTime or now - cacheTime > CACHE_SECONDS then
     wipe(cache)
+    wipe(curves)
     cacheTime = now
   end
   local analysis = cache[spell]
@@ -156,28 +180,125 @@ local function HealsOnBars()
   return found, count
 end
 
--- Of the ranks you placed, the cheapest whose direct heal covers `missing`,
--- else the one with the biggest direct heal. Heals over time are left out:
--- they cover nothing right away.
-function Glow.Pick(analysis, ranks, missing)
-  local pick, biggest
+-- The ranks you placed that can be picked: trained, with a direct heal.
+-- Heals over time are left out: they cover nothing right away.
+local function Candidates(analysis, ranks)
+  local list = {}
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
-    if res and res.available and res.instantLow then
-      local cover = ns.CoverAmount(res)
-      if cover >= missing and (not pick or res.mana < pick.mana
-          or (res.mana == pick.mana and rank.rank < pick.rank.rank)) then
-        pick = res
-      end
-      if not biggest or cover > ns.CoverAmount(biggest) then biggest = res end
-    end
+    if res and res.available and res.instantLow then list[#list + 1] = res end
+  end
+  return list
+end
+
+local function Cheaper(a, b)
+  return a.mana < b.mana or (a.mana == b.mana and a.rank.rank < b.rank.rank)
+end
+
+-- Of the ranks you placed, the cheapest whose direct heal covers `missing`,
+-- else the one with the biggest direct heal.
+function Glow.Pick(analysis, ranks, missing)
+  local pick, biggest
+  for _, res in ipairs(Candidates(analysis, ranks)) do
+    local cover = ns.CoverAmount(res)
+    if cover >= missing and (not pick or Cheaper(res, pick)) then pick = res end
+    if not biggest or cover > ns.CoverAmount(biggest) then biggest = res end
   end
   return pick or biggest
 end
 
+-- The same choice as Glow.Pick for every amount missing at once, as health
+-- percent bands for a unit with maxHealth: { [res] = { {from, to}, ... } },
+-- `from` included, `to` not. A rank whose heal is h covers what is missing
+-- while health is at least 1 - h / maxHealth. Nothing is picked at full health.
+function Glow.Bands(list, maxHealth)
+  local covers = {}
+  for _, res in ipairs(list) do covers[#covers + 1] = ns.CoverAmount(res) end
+  table.sort(covers)
+  local steps = {}
+  for _, cover in ipairs(covers) do
+    if cover > 0 and cover ~= steps[#steps] then steps[#steps + 1] = cover end
+  end
+
+  local bands = {}
+  local function add(res, from, to)
+    from, to = math.max(0, from), math.min(FULL, to)
+    if res and to > from then
+      bands[res] = bands[res] or {}
+      table.insert(bands[res], { from, to })
+    end
+  end
+  local function percent(missing)
+    return missing <= 0 and FULL or 1 - missing / maxHealth
+  end
+
+  -- Missing between two steps: the cheapest rank covering the upper step.
+  local low = 0
+  for _, high in ipairs(steps) do
+    local pick
+    for _, res in ipairs(list) do
+      if ns.CoverAmount(res) >= high and (not pick or Cheaper(res, pick)) then pick = res end
+    end
+    add(pick, percent(high), percent(low))
+    low = high
+  end
+  -- Missing more than any rank heals: the biggest.
+  local biggest
+  for _, res in ipairs(list) do
+    if not biggest or ns.CoverAmount(res) > ns.CoverAmount(biggest) then biggest = res end
+  end
+  add(biggest, 0, percent(low))
+  return bands
+end
+
+local function CurvesAvailable()
+  return C_CurveUtil ~= nil and type(C_CurveUtil.CreateCurve) == "function"
+    and type(UnitHealthPercent) == "function"
+    and Enum ~= nil and Enum.LuaCurveType ~= nil and Enum.LuaCurveType.Step ~= nil
+end
+
+-- A step curve over health percent: 1 inside the bands, 0 elsewhere. A step
+-- holds its value from its point to the next one.
+local function MakeCurve(intervals)
+  table.sort(intervals, function(a, b) return a[1] < b[1] end)
+  local points = { { 0, 0 } }
+  local function point(x, y)
+    local last = points[#points]
+    if last[1] == x then last[2] = y else points[#points + 1] = { x, y } end
+  end
+  for _, band in ipairs(intervals) do
+    point(band[1], 1)
+    point(band[2], 0)
+  end
+  local curve = C_CurveUtil.CreateCurve()
+  curve:SetType(Enum.LuaCurveType.Step)
+  for _, p in ipairs(points) do curve:AddPoint(p[1], p[2]) end
+  return curve
+end
+
+local function CurveFor(spell, res, intervals, maxHealth)
+  local parts = { spell.key, res.rank.rank, maxHealth }
+  for _, band in ipairs(intervals) do
+    parts[#parts + 1] = ("%.5f-%.5f"):format(band[1], band[2])
+  end
+  local key = table.concat(parts, ":")
+  if curves[key] == nil then
+    local ok, curve = pcall(MakeCurve, intervals)
+    curves[key] = ok and curve or false
+  end
+  return curves[key] or nil
+end
+
+-- The brightness the game gives a curve for the unit's health right now.
+local function GameAlpha(unit, curve)
+  local ok, alpha = pcall(UnitHealthPercent, unit, false, curve)
+  if ok and type(alpha) == "number" then return alpha end
+  return 0
+end
+
 local function ResetStatus()
   lastReason = nil
-  lastCounts.heals, lastCounts.lit = 0, 0
+  lastCounts.heals, lastCounts.lit, lastCounts.curved = 0, 0, 0
 end
 
 local function UpdateNow()
@@ -190,32 +311,47 @@ local function UpdateNow()
   end
 
   local heals, count = HealsOnBars()
-  local _, missing, reason = ns.HealTarget()
+  local _, missing, reason, hiddenUnit, maxHealth = ns.HealTarget()
   lastReason = reason
-  local want = {}
+  local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
+  local curved = 0
   if missing then
     for spell, ranks in pairs(heals) do
       local pick = Glow.Pick(Analysis(spell), ranks, missing)
       if pick then
-        for _, button in ipairs(ranks[pick.rank]) do want[button] = true end
+        for _, button in ipairs(ranks[pick.rank]) do want[button], alphas[button] = true, 1 end
+      end
+    end
+  elseif reason == "hidden" and hiddenUnit and maxHealth and maxHealth > 0 and CurvesAvailable() then
+    for spell, ranks in pairs(heals) do
+      local bands = Glow.Bands(Candidates(Analysis(spell), ranks), maxHealth)
+      for res, intervals in pairs(bands) do
+        local curve = CurveFor(spell, res, intervals, maxHealth)
+        if curve then
+          local alpha = GameAlpha(hiddenUnit, curve)
+          for _, button in ipairs(ranks[res.rank]) do
+            want[button], alphas[button] = true, alpha
+            curved = curved + 1
+          end
+        end
       end
     end
   end
 
   for button in pairs(lit) do
     if not want[button] then
-      SetLit(button, false)
+      SetGlow(button, false)
       lit[button] = nil
     end
   end
   local litCount = 0
   for button in pairs(want) do
-    if SetLit(button, true) then
+    if SetGlow(button, true, alphas[button]) then
       lit[button] = true
-      litCount = litCount + 1
+      if curved == 0 then litCount = litCount + 1 end
     end
   end
-  lastCounts.heals, lastCounts.lit = count, litCount
+  lastCounts.heals, lastCounts.lit, lastCounts.curved = count, litCount, curved
 end
 
 -- Runs often in combat. An error clears the glow and is reported once, not
@@ -250,15 +386,27 @@ function Glow.MarkStale()
   cacheTime = nil
 end
 
--- Whether a button is lit now (used by the tests).
+-- For the tests: whether a button is lit directly, and the alpha its overlay
+-- last got (in game a curve's alpha is hidden, so only tests can read it).
 function Glow.IsLit(button)
-  return lit[button] == true
+  return lit[button] == true and lastCounts.curved == 0
+end
+
+function Glow.TestAlpha(button)
+  local overlay = overlays[button]
+  if overlay and overlay:IsShown() then return overlay.gameAlpha end
 end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
-  local text = ("Glow: %s. %d default action buttons found, %d heal ranks on them, %d lit now."):format(
-    state, #buttons, lastCounts.heals, lastCounts.lit)
+  local text = ("Glow: %s. %d default action buttons found, %d heal ranks on them"):format(
+    state, #buttons, lastCounts.heals)
+  if lastCounts.curved > 0 then
+    return text .. (". The game hides health from addons, so it lights the right one itself from the addon's"
+      .. " curves (%d buttons follow the health).")
+      :format(lastCounts.curved)
+  end
+  text = text .. (", %d lit now."):format(lastCounts.lit)
   if lastReason == "hidden" then
     text = text .. " The game hides that health from addons right now, so nothing can be lit."
   end
@@ -284,8 +432,9 @@ for _, event in ipairs({
 }) do
   ns.OnEvent(event, Glow.Request)
 end
--- Health of you and your target. On clients that send unit events for every
--- unit, the rest are ignored.
+-- Health of you and your target. With curves the game gives each button its
+-- brightness at the moment of asking, so every change asks again. On clients
+-- that send unit events for every unit, the rest are ignored.
 local function OnHealth(_, unit)
   if unit == "target" or unit == "player" then Glow.Request() end
 end

@@ -291,15 +291,17 @@ end
 -- The unit your heal would land on ("player" or "target") and how much
 -- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
--- "full".
+-- "full". When hidden, also the unit and, if the game shows it, its maximum
+-- health: Forever hides current health even out of combat, but not your
+-- maximum, and the glow can still work from those (see Glow.lua).
 function ns.HealTarget()
-  local ok, unit, missing, reason = pcall(function()
+  local ok, unit, missing, reason, maxKnown = pcall(function()
     local unit = HealUnit()
     if not unit then return nil, nil, "unknown" end
     if UnitIsDeadOrGhost(unit) then return nil, nil, "dead" end
     local health, healthHidden = KnownNumber(UnitHealth(unit))
     local maxHealth, maxHidden = KnownNumber(UnitHealthMax(unit))
-    if healthHidden or maxHidden then return nil, nil, "hidden" end
+    if healthHidden or maxHidden then return unit, nil, "hidden", maxHealth end
     if not health or not maxHealth then return nil, nil, "unknown" end
     return unit, maxHealth - health
   end)
@@ -309,6 +311,7 @@ function ns.HealTarget()
     ns.ReportError(unit)
     return nil, nil, "unknown"
   end
+  if reason == "hidden" then return nil, nil, "hidden", unit, maxKnown end
   if unit and missing and missing > 0 then return unit, missing end
   return nil, nil, reason or "full"
 end

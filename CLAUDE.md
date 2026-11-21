@@ -77,7 +77,15 @@ npm run gen
 - `C_Spell.GetSpellInfo(id).castTime` includes haste, and is 0 for channels.
 - Health: Forever uses `UNIT_HEALTH` and `UNIT_MAXHEALTH`, not `UNIT_HEALTH_FREQUENT`.
   - Forever has the secret-value API (`issecretvalue`, `C_Secrets`). The installed HealerTrafficLight addon says Forever runs the Midnight engine and hides other players' mana in combat.
-  - Whether health is hidden in combat is untested. Read health through `ns.HealTarget()`, which treats hidden numbers as unknown and returns why.
+  - Measured with `/dr health` (level 31 druid, solo):
+    - `UnitHealth`, `UnitHealthPercent` and `UnitHealthMissing` are secret at all times, in and out of combat, even for the player.
+    - `UnitHealthMax` is readable for the player and secret for an enemy.
+    - The yes/no unit checks (exists, can assist, is unit, dead) are readable.
+    - Party members are untested.
+  - Read health through `ns.HealTarget()`. It treats hidden numbers as unknown and returns why, and when hidden it also returns the unit and its maximum health.
+  - What still works with hidden health: give the game a step curve (`C_CurveUtil.CreateCurve()`, `curve:SetType(Enum.LuaCurveType.Step)`, `curve:AddPoint(x, y)` over health percent 0 to 1). `UnitHealthPercent(unit, false, curve)` then returns the curve's value at the hidden health, as a hidden number.
+    - Only check its `type()` and pass it to `SetAlpha` inside `pcall`. Never compare it, do arithmetic on it, or use it as a table key.
+    - HealerTrafficLight does this for mana in Forever, and ThreatPlates for health. `Glow.lua` uses it.
 - Macros name only trained ranks (`Macros.Analyze` counts known ranks whatever `/dr mode` says). Ctrl, not Alt, is the macros' extra modifier, because Alt is the default self-cast key.
 - Macros: `CreateMacro(name, iconFileID, body, perCharacter)`, `EditMacro(index, name, icon, body)`, and `GetMacroIndexByName` returning 0 when missing, are used by a Forever-compatible addon (SilverDragon). Text is limited to 255 characters and names to 16.
 - Not yet confirmed in game: the default action button frames (`ActionButton1`…, `MultiBar*Button1`…) and their `.action` slot, and `GetActionInfo` on macro slots. `/dr helper` reports how many buttons it found.

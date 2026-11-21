@@ -957,6 +957,72 @@ issecretvalue = nil
 world.health = 740
 ns.Glow.Request()
 
+-- Forever hides current health even out of combat, but not the maximum. The
+-- glow then hands the game one step curve per button; the game turns the
+-- hidden health into each button's alpha. Here the mock plays the game.
+local curvesMade = 0
+C_CurveUtil = {
+  CreateCurve = function()
+    curvesMade = curvesMade + 1
+    local curve = { points = {} }
+    function curve:SetType(curveType) self.type = curveType end
+    function curve:AddPoint(x, y)
+      local last = self.points[#self.points]
+      refuse(not last or x > last[1], "curve points out of order")
+      self.points[#self.points + 1] = { x, y }
+    end
+    return curve
+  end,
+}
+Enum.LuaCurveType = { Linear = 0, Step = 1 }
+function UnitHealthPercent(unit, usePredicted, curve)
+  local percent = world.health / world.maxHealth
+  if not curve then return percent end
+  refuse(curve.type == Enum.LuaCurveType.Step, "a step curve")
+  local value = 0 -- a step holds its value from its point to the next one
+  for _, point in ipairs(curve.points) do
+    if percent >= point[1] then value = point[2] end
+  end
+  return value
+end
+issecretvalue = function(value) return value == world.health and value ~= world.maxHealth end
+local function alphas()
+  local out = {}
+  for i = 1, 3 do out[i] = tostring(ns.Glow.TestAlpha(barButtons[i]) or "-") end
+  return table.concat(out, ",")
+end
+-- Bars: rank 1 (heals 70), rank 3 (261), rank 5 (499); maximum health 1000.
+world.health = 740 -- missing 260
+ns.Glow.Invalidate()
+check(alphas() == "0,1,0", "hidden health, 260 missing: the game lights rank 3, got " .. alphas())
+world.health = 950 -- missing 50
+ns.Glow.Request()
+check(alphas() == "1,0,0", "50 missing: rank 1, got " .. alphas())
+world.health = 600 -- missing 400: only rank 5 covers it
+ns.Glow.Request()
+check(alphas() == "0,0,1", "400 missing: rank 5, got " .. alphas())
+world.health = 300 -- missing 700: none covers it, the biggest
+ns.Glow.Request()
+check(alphas() == "0,0,1", "700 missing: the biggest, rank 5, got " .. alphas())
+world.health = 740
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+check(alphas() == "0,1,0", "a health event asks the game again, got " .. alphas())
+local made = curvesMade
+eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+check(made == 3 and curvesMade == made, "one curve per button, made once and reused, made " .. curvesMade)
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("it lights the right one itself"), "/dr helper says the game lights the button")
+world.health = 1000 -- full: nothing shows
+ns.Glow.Request()
+check(alphas() == "-,-,-", "full health shows nothing, got " .. alphas())
+issecretvalue = function() return true end -- the maximum hidden too (an enemy): no curves
+world.health = 740
+ns.Glow.Request()
+check(alphas() == "-,-,-", "with the maximum hidden too, nothing shows")
+issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType = nil, nil, nil, nil
+ns.Glow.Invalidate()
+
 -- /dr health asks for each value on its own and saves what it found.
 output = {}
 SlashCmdList.DOWNRANKFOREVER("health")
