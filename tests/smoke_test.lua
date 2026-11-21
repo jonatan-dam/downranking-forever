@@ -122,13 +122,19 @@ function Mock:GenerateMenu()
     CreateRadio = function(_, text, isSelected, setSelected, data)
       entries[#entries + 1] = { text = text, isSelected = isSelected, select = setSelected, data = data }
     end,
+    CreateCheckbox = function(_, text, isSelected, setSelected)
+      entries[#entries + 1] = { text = text, isSelected = isSelected, select = setSelected, checkbox = true }
+    end,
+    CreateDivider = function() end,
   }
   self.menuGenerator(self, root)
   self.menuEntries = entries
+  -- Like the game's, a ticked checkbox counts as a selection too.
   for _, entry in ipairs(entries) do
     if entry.isSelected() then self.text = entry.text end
   end
 end
+function Mock:OverrideText(text) self.text = text end
 
 ---------------------------------------------------------------------------
 -- Mock API
@@ -157,6 +163,7 @@ function GetSpellBonusDamage(school) return school == 4 and 150 or 0 end
 -- health, and the self-cast setting.
 local world = { combat = false, target = true, health = 740, maxHealth = 1000, selfCast = true }
 function InCombatLockdown() return world.combat end
+function GetShapeshiftForm() return world.form or 0 end
 function IsShiftKeyDown() return true end
 function UnitExists(unit) return unit == "target" and world.target end
 function UnitCanAssist() return world.friendly ~= false end
@@ -1266,7 +1273,7 @@ check(GetMacroIndexByName("DR Healing Wave") > 0 and frame.macroButton.text == "
   and frame.macroText.text:find("^Your macro casts"), "Make macro in the window")
 labels = {}
 for _, entry in ipairs(frame.helperDropdown.menuEntries) do labels[#labels + 1] = entry.text end
-check(table.concat(labels, ",") == "Glow on bars,Modifier macros,Glow and macros,No helpers",
+check(table.concat(labels, ",") == "Glow on bars,Modifier macros,Glow and macros,No helpers,Glow while shapeshifted",
   "helper dropdown entries, got " .. table.concat(labels, ","))
 check(frame.helperDropdown.text == "Glow and macros", "helper dropdown shows the setting")
 frame.helperDropdown.menuEntries[4].select()
@@ -1274,8 +1281,64 @@ check(ns.db.helper == "off" and frame.helperDropdown.text == "No helpers" and li
   "picking No helpers turns both off")
 SlashCmdList.DOWNRANKFOREVER("macro remove healing wave")
 SlashCmdList.DOWNRANKFOREVER("helper glow")
-SlashCmdList.DOWNRANKFOREVER("") -- close the window
+
+-- Shapeshifted (Ghost Wolf, for this shaman) the glow hides, unless the
+-- setting lets it show there too.
 world.health = 740
+ns.Glow.Request()
+check(litButtons() == "2" and ns.db.glowInForms == false, "the glow shows out of a form; in forms it is off by default")
+world.form = 1
+eventFrame:Fire("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+check(litButtons() == "", "in a form the glow hides, got " .. litButtons())
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("Hidden while you are shapeshifted") and logged("3 heal ranks on them"),
+  "/dr helper says the glow hides in forms, and still counts the ranks")
+check(ns.Glow.BarLines()[1]:find("^bars: 3 heal ranks") and ns.Glow.DebugText():find("^glow: hidden in a form, unit %- %(form%)"),
+  "/dr health counts the ranks in a form too, got " .. ns.Glow.BarLines()[1] .. " / " .. ns.Glow.DebugText())
+do
+  -- Bars changed in a form are read again: shifting out in a fight where
+  -- the game refuses the slots, the glow goes by the new bars.
+  actions[1] = { "spell", hw3.id }
+  eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+  world.combat = true
+  local realInfo = GetActionInfo
+  GetActionInfo = function() error("not in combat") end
+  world.form = nil
+  eventFrame:Fire("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+  check(litButtons() == "1,2", "out of the form in a fight, the slots changed in the form count, got " .. litButtons())
+  GetActionInfo = realInfo
+  actions[1] = { "spell", hw1.id }
+  world.combat, world.form = false, 1
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(litButtons() == "", "back in the form, hidden again, got " .. litButtons())
+end
+local formsBox = frame.helperDropdown.menuEntries[5]
+check(formsBox.checkbox and not formsBox.isSelected(), "the helper dropdown has the forms checkbox, unticked")
+formsBox.select()
+check(ns.db.glowInForms and formsBox.isSelected() and litButtons() == "2", "ticking it lights the glow in the form, got "
+  .. litButtons())
+check(frame.helperDropdown.text == "Glow on bars", "the dropdown still shows the helper, got " .. tostring(frame.helperDropdown.text))
+output = {}
+SlashCmdList.DOWNRANKFOREVER("forms")
+check(ns.db.glowInForms == false and litButtons() == "" and logged("glow while shapeshifted .*off"),
+  "/dr forms turns it off again")
+SlashCmdList.DOWNRANKFOREVER("forms on")
+check(ns.db.glowInForms == true and litButtons() == "2", "/dr forms on")
+SlashCmdList.DOWNRANKFOREVER("forms off")
+output = {}
+SlashCmdList.DOWNRANKFOREVER("forms maybe")
+check(logged("usage: /dr forms"), "/dr forms rejects other words")
+-- A paladin's aura can count as a form; it does not stop a heal.
+local realClass = ns.playerClass
+ns.playerClass = "PALADIN"
+ns.Glow.Request()
+check(not ns.Glow.DebugText():find("hidden in a form"), "a paladin's aura does not hide the glow")
+ns.playerClass = realClass
+world.form = nil
+eventFrame:Fire("OnEvent", "UPDATE_SHAPESHIFT_FORM")
+check(litButtons() == "2", "out of the form the glow is back, got " .. litButtons())
+SlashCmdList.DOWNRANKFOREVER("") -- close the window
 
 -- After a /reload without a restart the new helper files are missing.
 local savedMacros = ns.Macros

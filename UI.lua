@@ -379,6 +379,16 @@ local function CreateMainFrame()
         end,
         mode.key)
     end
+    -- Druid forms, Ghost Wolf and Shadowform keep you from healing.
+    if rootDescription.CreateCheckbox then
+      if rootDescription.CreateDivider then rootDescription:CreateDivider() end
+      rootDescription:CreateCheckbox("Glow while shapeshifted",
+        function() return ns.db.glowInForms end,
+        function()
+          ns.SetGlowInForms(not ns.db.glowInForms)
+          return MenuResponse and MenuResponse.Refresh
+        end)
+    end
   end)
   f.helperDropdown = helperDropdown
 
@@ -479,6 +489,12 @@ function UI.Refresh()
   -- Rebuilding a menu updates its dropdown's text to the selected entry.
   frame.classDropdown:GenerateMenu()
   frame.helperDropdown:GenerateMenu()
+  -- The helper's name only: a ticked checkbox could otherwise join the text.
+  for _, mode in ipairs(ns.HELPER_MODES) do
+    if mode.key == ns.db.helper and frame.helperDropdown.OverrideText then
+      pcall(frame.helperDropdown.OverrideText, frame.helperDropdown, mode.label)
+    end
+  end
 
   local list = ns.Spells[state.class] or {}
   local spell = SelectedSpell()

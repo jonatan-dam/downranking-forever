@@ -22,6 +22,7 @@ The game does not let an addon choose what you cast: casting must come from your
   - It updates live, also in combat. If the game stops saying what a button holds during a fight, the glow goes by what it read there before the fight.
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
   - Each direct heal on your bars gets its own glow; heals over time are left out.
+  - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
   - In Forever any friendly target works, as long as the game shows its maximum health.
   - On clients that show health directly, only you and your group do, because other players' health is only a percentage there.
@@ -65,6 +66,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
+| `/dr forms` / `/dr forms on` / `off` | toggle whether the glow shows while you are shapeshifted (off at first) |
 | `/dr macro <spell>` | make a modifier macro for that spell and keep it up to date |
 | `/dr macro list` / `/dr macro remove <spell>` | list the macros kept up to date, or delete one |
 | `/dr health` | show which health values the game lets addons read right now; the last 10 checks are saved for the developers |
