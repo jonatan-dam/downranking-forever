@@ -29,7 +29,8 @@ npm run gen
   - the `lua-reviewer` subagent has reviewed the branch (for Lua changes);
   - the user has checked it in game, if it changes what the game shows. Ask them to `/reload`.
 - Then merge and delete the branch: `git switch main`, `git merge --no-ff <branch>`, `git branch -d <branch>`.
-- Do not push. `origin` is GitHub; the user pushes when they want to.
+- Do not push, and do not tag. `origin` is GitHub; the user pushes when they want to. A release is a version tag the user pushes (see `RELEASING.md`).
+- User-facing changes get a line in `CHANGELOG.md`, under a heading for the next version at the top.
 - Tasks running in parallel each get their own branch in a git worktree (`git worktree add ../downranking-forever-<name> -b <branch>`). Never switch branches under another session. The game loads whatever is checked out in this folder, so in-game testing happens here after a merge or a switch the user agrees to.
 
 ## Subtasks and subagents
@@ -52,7 +53,8 @@ npm run gen
 - `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
 - `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.
 - `Data.lua` is generated. Never edit it by hand: change `tools/spells.json` or the generator instead.
-- `tests/`, `tools/`, `CLAUDE.md`, `package.json` and `node_modules/` are development files. `.pkgmeta` keeps them out of the release zip. Add new development files there too.
+- `tests/`, `tools/`, `CLAUDE.md`, `RELEASING.md`, `package.json` and `node_modules/` are development files. `.pkgmeta` keeps them out of the release zip (and the packager always leaves out dot-files such as `.github/`). Add new development files there too.
+- The TOC's `## Version: @project-version@` is filled in by the packager from the release tag; in this folder it shows as is.
 - The game loads the addon through a directory junction: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\DownrankForever` points at this folder.
 
 ## Code rules

@@ -1,0 +1,38 @@
+# Pushing a version tag (v1.0.0, v1.1.0-beta1, ...) runs the tests, then
+# packages the addon with the BigWigs packager and uploads the zip to
+# CurseForge and to a GitHub release. See RELEASING.md for the one-time setup.
+#
+# The packager reads the CurseForge project from "## X-Curse-Project-ID" in
+# the TOC and the game version from "## Interface: 16001" (WoW Forever). A
+# tag with "alpha" or "beta" in it uploads as that release type. Without the
+# CF_API_KEY secret or the project ID it still builds the zip and the GitHub
+# release, and skips CurseForge.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+    env:
+      CF_API_TOKEN: ${{ secrets.CF_API_KEY }}
+      GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the packager reads the tags and the history
+      - uses: BigWigsMods/packager@v2

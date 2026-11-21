@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Downrank Forever
 ## Notes: Shows which rank of your heals and nukes is best for mana and best per second in WoW Forever, with Forever's level penalty on old ranks. /dr
-## Version: 1.0.0
+## Version: @project-version@
 ## SavedVariables: DownrankForeverDB
 ## SavedVariablesPerCharacter: DownrankForeverCharDB
 ## IconTexture: Interface\Icons\Spell_Nature_MagicImmunity

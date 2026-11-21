@@ -1,0 +1,15 @@
+# Changelog
+
+The newest version comes first. The packager uploads this file as the release notes on CurseForge.
+
+## 1.0.0
+
+First release.
+
+- **Rank table** (`/dr`): for every heal, shield and damage spell of priests, druids, paladins, shamans, mages and warlocks, each rank's mana, cast time, amount, amount per mana and per second, and how much of its spell power bonus it keeps under Forever's penalty on old ranks. It marks the best rank for mana and the best rank per second (DPS or HPS). Type another level or spell power to plan ahead, or pick another class.
+- **Numbers from the game**: for your own ranks the amounts come from the game's tooltips, with your spell power, talents and haste. Planning views use the spell data of the Forever client itself.
+- **Spell tooltips** show what the rank does for you, how it compares, and when its bonus runs out.
+- **Level-up check**: lists the ranks on your action bars that have started to lose their bonus (`/dr check` at any time).
+- **Glow on bars**: the action button holding the cheapest heal rank that covers the missing health pulses white. It works on the default action bars and on Bartender4's, in and out of combat, also where Forever hides health from addons. It hides while you are shapeshifted unless you turn on **Glow while shapeshifted** (`/dr forms`).
+- **Modifier macros** (`/dr macro <spell>`): one macro casts the best rank for mana, with Shift the best per second, with Ctrl a small rank. The addon keeps it up to date as you train and level.
+- **Diagnostics**: `/dr probe` and `/dr health` save a report of what the game tells addons, for bug reports.
