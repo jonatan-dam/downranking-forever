@@ -835,11 +835,13 @@ ns.Glow.Invalidate()
 
 -- In combat Forever hides spell power and the spell's own numbers too (a
 -- hidden number fails on arithmetic, as this stand-in does). The ranks are
--- then worked out from the data, with the spell power from before the fight.
+-- then worked out with what the game showed before the fight: spell power,
+-- descriptions (with talents), mana costs and cast times.
 local hidden = setmetatable({}, { __tostring = function() return "secret" end })
 local realHealing, realSpell = GetSpellBonusHealing, C_Spell
 issecretvalue = function(value) return value == hidden end
 check(litButtons() == "2" and ns.GetPlayerPower(hw1.spell) == 200, "out of combat the glow lights rank 3")
+local before = ns.AnalyzeForPlayer(hw1.spell).results[3]
 world.combat = true
 GetSpellBonusHealing = function() return hidden end
 C_Spell = setmetatable({
@@ -849,9 +851,13 @@ C_Spell = setmetatable({
 }, { __index = realSpell })
 ns.Glow.Invalidate()
 check(litButtons() == "2", "in combat with spell power and spell numbers hidden, rank 3 still lights, got " .. litButtons())
-local inCombat = ns.AnalyzeForPlayer(hw1.spell)
-check(ns.GetPlayerPower(hw1.spell) == 200 and inCombat.results[3].fromGear > 0 and inCombat.results[3].source == "data",
-  "the spell power from before the fight is used, with the data's numbers")
+local inCombat = ns.AnalyzeForPlayer(hw1.spell).results[3]
+check(ns.GetPlayerPower(hw1.spell) == 200 and inCombat.source == "game" and inCombat.total == before.total
+  and inCombat.mana == before.mana and inCombat.cast == before.cast,
+  "the game's numbers from before the fight are used, got " .. inCombat.source .. " " .. inCombat.total)
+local neverShown = ns.AnalyzeForPlayer(lhw1.spell).results[1]
+check(neverShown.source == "data" and neverShown.fromGear > 0,
+  "a spell the game never described uses the data, with the spell power from before the fight")
 GetSpellBonusHealing, C_Spell, issecretvalue = realHealing, realSpell, nil
 world.combat = false
 ns.Glow.Invalidate()
@@ -1081,14 +1087,14 @@ UnitHealthPercent = realPercent
 ns.Glow.Request()
 check(alphas() == "0,1,0", "the glow comes back")
 
--- In combat the game may stop saying what a slot holds: the glow uses the
--- ranks it read there out of combat.
+-- In combat the game may refuse or hide what a slot holds: the glow uses
+-- the ranks it read there before.
 world.combat = true
 local realActionInfo = GetActionInfo
-GetActionInfo = function() return nil end
+GetActionInfo = function() error("not in combat") end
 ns.Glow.Request()
-check(alphas() == "0,1,0", "in combat with empty answers, the remembered ranks glow, got " .. alphas())
-check(table.concat(ns.Glow.BarLines(), "\n"):find("last scan in combat: [^\n]*the slots hold empty 3; 0 in the addon's data,"
+check(alphas() == "0,1,0", "in combat with refused slots, the remembered ranks glow, got " .. alphas())
+check(table.concat(ns.Glow.BarLines(), "\n"):find("last scan in combat: [^\n]*the slots hold error 3; 0 in the addon's data,"
   .. " 0 heal ranks read, 3 remembered"), "the scan says the ranks came from memory, got "
   .. table.concat(ns.Glow.BarLines(), "\n"))
 GetActionInfo = realActionInfo
@@ -1102,6 +1108,11 @@ actions[1] = { "spell", 2645 }
 ns.Glow.Request()
 check(alphas():sub(1, 1) == "-", "a slot now holding another spell does not glow, got " .. alphas())
 actions[1] = { "spell", hw1.id }
+-- A heal dragged off the bar in combat: the slot reads empty, so it stops glowing.
+GetActionInfo = function() return nil end
+ns.Glow.Request()
+check(alphas() == "-,-,-", "slots that read empty in combat do not glow, got " .. alphas())
+GetActionInfo = realActionInfo
 world.combat = false
 eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
 check(alphas() == "0,1,0", "out of combat the slots are read again, got " .. alphas())
@@ -1193,12 +1204,18 @@ issecretvalue = curveHiding
 check(entry.lines[1] == "(hidden by the game)" and entry.lines[2] == "a plain line", "hidden lines are saved as plain text")
 ns.db.healthChecks = nil
 world.target = true
+-- A new maximum health needs new curves: one per button, then reused, also
+-- after the ranks are worked out again.
 curvesMade = 0
-ns.Glow.Invalidate() -- the curves are made again
-eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+world.maxHealth = 1001 -- 740 health: missing 261, exactly what rank 3 heals
+eventFrame:Fire("OnEvent", "UNIT_MAXHEALTH", "target")
 local made = curvesMade
 eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+ns.Glow.Invalidate()
 check(made == 3 and curvesMade == made, "one curve per button, made once and reused, made " .. curvesMade)
+check(alphas() == "0,1,0", "a rank that heals exactly what is missing is picked, got " .. alphas())
+world.maxHealth = 1000
+ns.Glow.Request()
 output = {}
 SlashCmdList.DOWNRANKFOREVER("helper")
 check(logged("it lights the right one itself"), "/dr helper says the game lights the button")

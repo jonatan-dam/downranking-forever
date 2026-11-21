@@ -108,6 +108,8 @@ local processed = setmetatable({}, { __mode = "k" })
 local reportedError = false
 
 local function Handle(tooltip, spellID)
+  -- The game may hide a tooltip's spell ID (as it hides other numbers).
+  if not ns.Readable(spellID) then return end
   if not spellID or not ns.db or not ns.db.tooltip then return end
   if processed[tooltip] == spellID then return end
   local rank = ns.BySpellID[spellID]

@@ -421,7 +421,14 @@ function ns.SaveCheck(kind, lines, entry)
     ns.db.healthChecks = checks
     entry = { time = date and date("%Y-%m-%d %H:%M:%S") or "", kind = kind, lines = {} }
     table.insert(checks, entry)
-    while #checks > 10 do table.remove(checks, 1) end
+    -- The last 10 of each kind: /dr helper does not push out /dr health.
+    local count = 0
+    for i = #checks, 1, -1 do
+      if checks[i].kind == kind then
+        count = count + 1
+        if count > 10 then table.remove(checks, i) end
+      end
+    end
   end
   for _, line in ipairs(lines) do
     entry.lines[#entry.lines + 1] = Plain(line)

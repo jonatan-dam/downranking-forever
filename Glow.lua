@@ -31,7 +31,6 @@ local BAR_PREFIXES = {
 local BORDER = "Interface\\Buttons\\UI-ActionButton-Border"   -- a ring around the button
 local SHINE = "Interface\\Buttons\\ButtonHilight-Square"      -- the white hover shine over the icon
 local CACHE_SECONDS = 5 -- spell power buffs come and go; analyses refresh at least this often
-local FULL = 0.9999999  -- health percent just below full: nothing glows at full health
 
 local buttons = {}  -- action buttons found
 local sources = { default = 0, library = 0 } -- how many are the game's, and from bar addons
@@ -39,7 +38,7 @@ local rescanPending = false
 local overlays = {} -- [button] = overlay frame
 local lit = {}      -- [button] = true while its overlay shows (directly lit, or brightness set by a curve)
 local cache, cacheTime = {}, nil
-local curves = {}   -- [key] = curve, made again when the analyses are
+local curves = {}   -- [key] = curve, kept while the session lasts (see CurveFor)
 local pending = false
 local lastCounts = { heals = 0, lit = 0, curved = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
@@ -51,11 +50,12 @@ local diag = {
   curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
   scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
 }
--- Your heal ranks by action slot, as read out of combat: [slot] = rank. In
--- combat, a slot the game gives no spell for is taken from here (bars cannot
--- be rearranged in combat, so it still holds what it did).
+-- Your heal ranks by action slot, as last read: [slot] = rank. A slot the
+-- game hides or refuses to answer for is taken from here.
 local memory = {}
+local memoryDirty = true -- read every slot again at the next update out of combat
 local MAX_SLOTS = 180 -- every bar page, forms and stances included
+local curveCount, MAX_CURVES = 0, 256
 
 ---------------------------------------------------------------------------
 -- Buttons
@@ -74,10 +74,13 @@ local function TrySlot(fn, ...)
   if ok then return SlotNumber(value) end
 end
 
--- The action slot a button shows now, bar pages and stances included.
+-- The action slot a button shows now, bar pages and stances included. A
+-- readable .action is trusted: LibActionButton sets it to 0 for a button
+-- that shows no action slot (a vehicle exit button, for one).
 local function ButtonSlot(button)
-  return SlotNumber(button.action)
-    or TrySlot(button.GetPagedID, button)
+  local action = button.action
+  if ns.Readable(action) and type(action) == "number" then return action > 0 and action or nil end
+  return TrySlot(button.GetPagedID, button)
     or TrySlot(ActionButton_GetPagedID, button)
     or TrySlot(button.GetAttribute, button, "action")
 end
@@ -92,11 +95,17 @@ local function InCombat()
   return ok and ns.Readable(combat) and combat == true
 end
 
--- LibActionButton-1.0, shared through LibStub by the bar addons that use it.
-local function ActionButtonLibrary()
-  if not LibStub then return nil end
-  local ok, lib = pcall(LibStub, "LibActionButton-1.0", true)
-  if ok and type(lib) == "table" then return lib end
+-- LibActionButton-1.0, shared through LibStub by the bar addons that use it
+-- (Bartender4), and ElvUI's own copy of it (not tried in Forever yet).
+local LIBRARY_NAMES = { "LibActionButton-1.0", "LibActionButton-1.0-ElvUI" }
+local function ActionButtonLibraries()
+  local libs = {}
+  if not LibStub then return libs end
+  for _, name in ipairs(LIBRARY_NAMES) do
+    local ok, lib = pcall(LibStub, name, true)
+    if ok and type(lib) == "table" then libs[#libs + 1] = lib end
+  end
+  return libs
 end
 
 local function FindButtons()
@@ -110,15 +119,16 @@ local function FindButtons()
     end
   end
   sources.default = #buttons
-  -- Bar addons built on LibActionButton (Bartender4, ElvUI) make their own
-  -- buttons. Each keeps the slot it shows in .action, as the default ones do.
-  local lib = ActionButtonLibrary()
-  local ok, all = false, nil
-  if lib and type(lib.GetAllButtons) == "function" then ok, all = pcall(lib.GetAllButtons, lib) end
-  if ok and type(all) == "table" then
-    for button in pairs(all) do
-      if type(button) == "table" and type(button.IsVisible) == "function" then
-        buttons[#buttons + 1] = button
+  -- Bar addons built on LibActionButton make their own buttons. Each keeps
+  -- the slot it shows in .action, as the default ones do.
+  for _, lib in ipairs(ActionButtonLibraries()) do
+    local ok, all = false, nil
+    if type(lib.GetAllButtons) == "function" then ok, all = pcall(lib.GetAllButtons, lib) end
+    if ok and type(all) == "table" then
+      for button in pairs(all) do
+        if type(button) == "table" and type(button.IsVisible) == "function" then
+          buttons[#buttons + 1] = button
+        end
       end
     end
   end
@@ -217,11 +227,13 @@ end
 -- Choosing the rank
 ---------------------------------------------------------------------------
 
+-- Out of combat the analyses are made again every few seconds. In combat the
+-- game hides spell power, so those from before the fight stay; leaving
+-- combat brings new ones (see Rescan).
 local function Analysis(spell)
   local now = GetTime and GetTime() or 0
-  if not cacheTime or now - cacheTime > CACHE_SECONDS then
+  if not cacheTime or (now - cacheTime > CACHE_SECONDS and not InCombat()) then
     wipe(cache)
-    wipe(curves)
     cacheTime = now
   end
   local analysis = cache[spell]
@@ -237,32 +249,42 @@ local function HealRank(spellID)
   if rank and rank.spell.kind == "heal" and rank.spell.class == ns.playerClass then return rank end
 end
 
--- Out of combat: the heal rank in every action slot. A slot the game does
--- not answer for keeps what was read before.
+-- What a slot holds now, kept in memory; a slot the game hides or refuses
+-- to answer for is taken from memory instead. Returns the heal rank, what
+-- the slot holds, the spell ID and whether the rank came from memory.
+local function ReadSlot(slot)
+  local spellID, holds = ns.ActionSpellID(slot)
+  if holds == "hidden" or holds == "error" then return memory[slot], holds, nil, true end
+  local rank = HealRank(spellID)
+  memory[slot] = rank
+  return rank, holds, spellID, false
+end
+
+-- Every action slot, bar pages included, after the bars or macros changed.
+-- Out of combat only: a druid's form page is read before the fight.
 local function Remember()
-  for slot = 1, MAX_SLOTS do
-    local spellID, holds = ns.ActionSpellID(slot)
-    if holds ~= "hidden" and holds ~= "error" then memory[slot] = HealRank(spellID) end
-  end
+  for slot = 1, MAX_SLOTS do ReadSlot(slot) end
+  memoryDirty = false
 end
 
 -- One line on a bar scan, step by step: the step where the buttons drop out
 -- tells why none glows.
-local function ScanText(steps, holds)
+local function ScanText(scan)
   local kinds = {}
-  for kind, n in pairs(holds) do kinds[#kinds + 1] = ("%s %d"):format(kind, n) end
+  for kind, n in pairs(scan.holds) do kinds[#kinds + 1] = ("%s %d"):format(kind, n) end
   table.sort(kinds)
-  return ("%s, %d buttons, %d visible, %d with a slot; the slots hold %s; %d in the addon's data,"
+  local steps = scan.steps
+  local now = GetTime and GetTime() or scan.time
+  return ("%.0f s ago, %d buttons, %d visible, %d with a slot; the slots hold %s; %d in the addon's data,"
     .. " %d heal ranks read, %d remembered"):format(
-    date and date("%H:%M:%S") or "?", steps.buttons, steps.visible, steps.slot,
+    now - scan.time, steps.buttons, steps.visible, steps.slot,
     #kinds > 0 and table.concat(kinds, ", ") or "nothing", steps.data, steps.read, steps.remembered)
 end
 
 -- Your heal ranks on visible buttons: { [spell] = { [rank] = { button, ... } } }.
--- In combat a slot the game gives no spell for is taken from memory.
 local function HealsOnBars()
   local combat = InCombat()
-  if not combat then Remember() end
+  if memoryDirty and not combat then Remember() end
   local steps = { buttons = #buttons, visible = 0, slot = 0, data = 0, read = 0, remembered = 0 }
   local holds = {}
   local found, count = {}, 0
@@ -273,15 +295,14 @@ local function HealsOnBars()
     local rank
     if slot then
       steps.slot = steps.slot + 1
-      local spellID, what = ns.ActionSpellID(slot)
+      local what, spellID, remembered
+      rank, what, spellID, remembered = ReadSlot(slot)
       holds[what] = (holds[what] or 0) + 1
       if spellID and ns.BySpellID[spellID] then steps.data = steps.data + 1 end
-      rank = HealRank(spellID)
-      if rank then
+      if rank and remembered then
+        steps.remembered = steps.remembered + 1
+      elseif rank then
         steps.read = steps.read + 1
-      elseif combat and not spellID then
-        rank = memory[slot]
-        if rank then steps.remembered = steps.remembered + 1 end
       end
     end
     if rank then
@@ -294,7 +315,7 @@ local function HealsOnBars()
       table.insert(byRank[rank], button)
     end
   end
-  diag.scans[combat and "in" or "out"] = ScanText(steps, holds)
+  diag.scans[combat and "in" or "out"] = { steps = steps, holds = holds, time = GetTime and GetTime() or 0 }
   return found, count
 end
 
@@ -338,16 +359,20 @@ function Glow.Bands(list, maxHealth)
     if cover > 0 and cover ~= steps[#steps] then steps[#steps + 1] = cover end
   end
 
+  -- Health and heals are whole numbers. Each edge sits half a health point
+  -- below the health where a rank just covers what is missing, so rounding
+  -- in the game's percent cannot move an exact match to a bigger rank.
+  local full = (maxHealth - 0.5) / maxHealth
   local bands = {}
   local function add(res, from, to)
-    from, to = math.max(0, from), math.min(FULL, to)
+    from, to = math.max(0, from), math.min(full, to)
     if res and to > from then
       bands[res] = bands[res] or {}
       table.insert(bands[res], { from, to })
     end
   end
   local function percent(missing)
-    return missing <= 0 and FULL or 1 - missing / maxHealth
+    return missing <= 0 and full or (maxHealth - missing - 0.5) / maxHealth
   end
 
   -- Missing between two steps: the cheapest rank covering the upper step.
@@ -400,9 +425,20 @@ local function CurveFor(spell, res, intervals, maxHealth)
     parts[#parts + 1] = ("%.5f-%.5f"):format(band[1], band[2])
   end
   local key = table.concat(parts, ":")
+  -- The key holds all a curve depends on, so curves are kept across new
+  -- analyses; only a long session's pile of them is dropped.
   if curves[key] == nil then
+    if curveCount >= MAX_CURVES then
+      wipe(curves)
+      curveCount = 0
+    end
     local ok, curve = pcall(MakeCurve, intervals)
+    if not ok then
+      diag.curveRefusals = diag.curveRefusals + 1
+      diag.lastRefusal = "making a curve: " .. tostring(curve)
+    end
     curves[key] = ok and curve or false
+    curveCount = curveCount + 1
   end
   return curves[key] or nil
 end
@@ -424,9 +460,7 @@ end
 local function UpdateNow()
   if not ns.db or not ns.HelperOn("glow") or not ns.playerClass then
     ClearAll()
-    ResetStatus()
-    -- The status still tells what is on your bars.
-    if ns.playerClass then lastCounts.heals = select(2, HealsOnBars()) end
+    ResetStatus() -- the bars are scanned only when /dr helper asks (StatusText)
     return
   end
 
@@ -510,8 +544,9 @@ function Glow.Invalidate()
 end
 
 -- The next update works the ranks out again (for buffs, which change often).
+-- Not in combat: the game hides spell power there, so nothing would change.
 function Glow.MarkStale()
-  cacheTime = nil
+  if not InCombat() then cacheTime = nil end
 end
 
 -- For the tests: whether a button is lit directly, and the alpha its overlay
@@ -570,8 +605,8 @@ end
 function Glow.BarLines()
   local lines = {
     ("bars: %d heal ranks on visible buttons at this update"):format(lastCounts.heals),
-    "last scan out of combat: " .. (diag.scans.out or "none since login"),
-    "last scan in combat: " .. (diag.scans["in"] or "none since login"),
+    "last scan out of combat: " .. (diag.scans.out and ScanText(diag.scans.out) or "none since login"),
+    "last scan in combat: " .. (diag.scans["in"] and ScanText(diag.scans["in"]) or "none since login"),
   }
   local slots = {}
   for slot in pairs(memory) do slots[#slots + 1] = slot end
@@ -588,6 +623,8 @@ end
 
 function Glow.StatusText()
   local state = ns.HelperOn("glow") and "on" or "off"
+  -- With the glow off the bars are not scanned on updates: count them now.
+  if state == "off" and ns.playerClass then lastCounts.heals = select(2, HealsOnBars()) end
   local text = ("Glow: %s. %d default action buttons and %d from bar addons found, %d heal ranks on them"):format(
     state, sources.default, sources.library, lastCounts.heals)
   if lastCounts.curved > 0 then
@@ -606,10 +643,14 @@ end
 -- Events
 ---------------------------------------------------------------------------
 
+-- At login and after each fight: the buttons, every slot, and the ranks
+-- worked out again (with buffs gained in the fight).
 local function Rescan()
   rescanPending = false
   FindButtons()
   PrepareOverlays()
+  memoryDirty = true
+  cacheTime = nil
   Glow.Request()
 end
 
@@ -623,25 +664,32 @@ end
 
 -- LibActionButton tells when it makes a button, and when one changes what it
 -- shows (a bar page or form switch reaches it in combat too).
-local libraryHooked = false
-local function HookLibrary()
-  local lib = not libraryHooked and ActionButtonLibrary()
-  if not lib or type(lib.RegisterCallback) ~= "function" then return end
-  libraryHooked = true
-  pcall(lib.RegisterCallback, Glow, "OnButtonCreated", RequestRescan)
-  pcall(lib.RegisterCallback, Glow, "OnButtonUpdate", Glow.Request)
+local function HookLibraries()
+  for _, lib in ipairs(ActionButtonLibraries()) do
+    if type(lib.RegisterCallback) == "function" then
+      pcall(lib.RegisterCallback, Glow, "OnButtonCreated", RequestRescan)
+      pcall(lib.RegisterCallback, Glow, "OnButtonUpdate", Glow.Request)
+    end
+  end
 end
 
 ns.OnEvent("PLAYER_LOGIN", function()
-  HookLibrary() -- every addon has loaded by now
+  HookLibraries() -- every addon has loaded by now
   Rescan()
 end)
 ns.OnEvent("PLAYER_ENTERING_WORLD", RequestRescan) -- bar addons may make their buttons after login
 ns.OnEvent("PLAYER_REGEN_ENABLED", Rescan) -- bars changed in combat get overlays now
 
+-- What the slots hold changed: read them all again.
+local function BarsChanged()
+  memoryDirty = true
+  Glow.Request()
+end
+ns.OnEvent("ACTIONBAR_SLOT_CHANGED", BarsChanged)
+ns.OnEvent("UPDATE_MACROS", BarsChanged)
 for _, event in ipairs({
-  "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
-  "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "UPDATE_MACROS",
+  "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "ACTIONBAR_PAGE_CHANGED",
+  "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM",
 }) do
   ns.OnEvent(event, Glow.Request)
 end
@@ -655,7 +703,10 @@ ns.OnEvent("UNIT_HEALTH", OnHealth, "target", "player")
 ns.OnEvent("UNIT_MAXHEALTH", OnHealth, "target", "player")
 
 -- What a rank heals for changes with these.
-ns.OnEvent("SPELLS_CHANGED", Glow.Invalidate)
+ns.OnEvent("SPELLS_CHANGED", function()
+  memoryDirty = true -- a macro may now cast another rank
+  Glow.Invalidate()
+end)
 ns.OnEvent("SPELL_DATA_LOAD_RESULT", function(_, spellID)
   if ns.BySpellID[spellID] then Glow.Invalidate() end
 end)
