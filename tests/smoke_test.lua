@@ -1038,6 +1038,38 @@ check(alphas() == "0,0,0" and ns.Glow.DebugText():find("3 curve and 0 brightness
 UnitHealthPercent = realPercent
 ns.Glow.Request()
 check(alphas() == "0,1,0", "the glow comes back")
+
+-- In combat the game may stop saying what a slot holds: the glow uses the
+-- ranks it read there out of combat.
+world.combat = true
+local realActionInfo = GetActionInfo
+GetActionInfo = function() return nil end
+ns.Glow.Request()
+check(alphas() == "0,1,0", "in combat with empty answers, the remembered ranks glow, got " .. alphas())
+check(table.concat(ns.Glow.BarLines(), "\n"):find("last scan in combat: [^\n]*the slots hold empty 3; 0 in the addon's data,"
+  .. " 0 heal ranks read, 3 remembered"), "the scan says the ranks came from memory, got "
+  .. table.concat(ns.Glow.BarLines(), "\n"))
+GetActionInfo = realActionInfo
+local slotHiding = issecretvalue
+issecretvalue = function(value) return value == "spell" or value == "macro" or slotHiding(value) end
+ns.Glow.Request()
+check(alphas() == "0,1,0", "in combat with secret slots, the remembered ranks glow, got " .. alphas())
+issecretvalue = slotHiding
+-- A slot that reads as another spell in combat is not overruled by memory.
+actions[1] = { "spell", 2645 }
+ns.Glow.Request()
+check(alphas():sub(1, 1) == "-", "a slot now holding another spell does not glow, got " .. alphas())
+actions[1] = { "spell", hw1.id }
+world.combat = false
+eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+check(alphas() == "0,1,0", "out of combat the slots are read again, got " .. alphas())
+-- Out of combat, a slot the game does not answer for keeps its memory.
+GetActionInfo = function() error("not now") end
+ns.Glow.Request()
+GetActionInfo = realActionInfo
+check(table.concat(ns.Glow.BarLines(), "\n"):find("3 slots remembered with a heal rank"),
+  "an unanswered slot is not forgotten, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+ns.Glow.Request()
 output = {}
 SlashCmdList.DOWNRANKFOREVER("health")
 check(logged("glow: curves"), "/dr health includes the glow's record")
@@ -1052,12 +1084,17 @@ local healthSaved = savedOf("health")
 local savedText = healthSaved[1] and table.concat(healthSaved[1].lines, "\n") or ""
 check(#healthSaved == 1 and savedText:find("\nglow: curves") and savedText:find("\nbars: 3 heal ranks on visible buttons")
   and savedText:find("shapeshift form: "), "and saves it, with the glow's record and the bars")
-check(savedText:find("slot %d, seen with a heal on ActionButton%d: action now spell %d+ nil; ActionButton%d visible true"),
-  "the bar lines say what each heal slot holds, got " .. savedText)
--- In combat the game might hide what a slot holds: that shows as secret.
+check(savedText:find("last scan out of combat: [^\n]*, %d+ buttons, 3 visible, 3 with a slot; the slots hold macro 1,"
+  .. " spell 2; 3 in the addon's data, 3 heal ranks read, 0 remembered") and savedText:find("\nlast scan in combat: "),
+  "the bar lines count each step of the scan, got " .. savedText)
+check(savedText:find("3 slots remembered with a heal rank")
+  and savedText:find("slot 1 remembered Healing Wave rank 1: the game says now spell %d+ nil; shown on ActionButton1")
+  and savedText:find("slot 2 remembered Healing Wave rank 3: the game says now macro 7 nil; shown on ActionButton2"),
+  "the bar lines say what each remembered heal slot holds, got " .. savedText)
+-- The game might hide what a slot holds: that shows as secret.
 local curveHidingNow = issecretvalue
 issecretvalue = function(value) return value == hw1.id or curveHidingNow(value) end
-check(table.concat(ns.Glow.BarLines(), "\n"):find("action now spell secret"), "a hidden action slot shows as secret")
+check(table.concat(ns.Glow.BarLines(), "\n"):find("the game says now spell secret"), "a hidden action slot shows as secret")
 issecretvalue = curveHidingNow
 output = {}
 SlashCmdList.DOWNRANKFOREVER("helper")
@@ -1082,6 +1119,8 @@ issecretvalue = curveHiding
 check(entry.lines[1] == "(hidden by the game)" and entry.lines[2] == "a plain line", "hidden lines are saved as plain text")
 ns.db.healthChecks = nil
 world.target = true
+curvesMade = 0
+ns.Glow.Invalidate() -- the curves are made again
 eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
 local made = curvesMade
 eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")

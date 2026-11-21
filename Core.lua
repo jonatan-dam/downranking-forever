@@ -263,8 +263,16 @@ end
 -- Who a heal lands on
 ---------------------------------------------------------------------------
 
--- Forever runs on an engine that can hide numbers from addons in combat
--- ("secret values"). Returns the number, or nil and true when it is hidden.
+-- Whether the game lets addons see a value. Forever runs on an engine that
+-- can hide values from addons ("secret values"): a hidden one may only be
+-- passed on, never compared, tested or used as a table key.
+function ns.Readable(value)
+  if not issecretvalue or type(value) == "nil" then return true end
+  local ok, secret = pcall(issecretvalue, value)
+  return ok and not secret
+end
+
+-- Returns the number, or nil and true when it is hidden.
 local function KnownNumber(value)
   if issecretvalue then
     local ok, secret = pcall(issecretvalue, value)
@@ -424,19 +432,24 @@ end
 -- Action bar check
 ---------------------------------------------------------------------------
 
--- The spell an action slot casts, for spells and spell macros.
--- Guarded: clients differ in how many action slots they have.
+-- The spell an action slot casts, for spells and spell macros, and what the
+-- slot holds: "spell", "macro", "empty", "hidden" (the game keeps it
+-- secret), "error", or another action type. Guarded: clients differ in how
+-- many action slots they have, and a hidden value is never compared.
 local function ActionSpellID(slot)
   local ok, actionType, id, subType = pcall(GetActionInfo, slot)
-  if not ok then return end
-  if actionType == "spell" then return id end
-  if actionType == "macro" then
-    if subType == "spell" then return id end
-    if GetMacroSpell then
-      local found, spellID = pcall(GetMacroSpell, id)
-      if found then return spellID end
-    end
-  end
+  if not ok then return nil, "error" end
+  local readable = ns.Readable
+  if not (readable(actionType) and readable(id) and readable(subType)) then return nil, "hidden" end
+  if actionType == nil then return nil, "empty" end
+  if actionType == "spell" then return id, "spell" end
+  if actionType ~= "macro" then return nil, tostring(actionType) end
+  if subType == "spell" then return id, "macro" end
+  if not GetMacroSpell then return nil, "macro" end
+  local found, spellID = pcall(GetMacroSpell, id)
+  if not found then return nil, "error" end
+  if not readable(spellID) then return nil, "hidden" end
+  return spellID, "macro"
 end
 ns.ActionSpellID = ActionSpellID
 

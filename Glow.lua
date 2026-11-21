@@ -45,28 +45,48 @@ local reportedError = false
 -- /dr helper and /dr health.
 local diag = {
   mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
-  curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil,
+  curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
+  scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
 }
-local seenSlots = {} -- [slot] = the button it was on, for slots seen holding a heal rank
+-- Your heal ranks by action slot, as read out of combat: [slot] = rank. In
+-- combat, a slot the game gives no spell for is taken from here (bars cannot
+-- be rearranged in combat, so it still holds what it did).
+local memory = {}
+local MAX_SLOTS = 180 -- every bar page, forms and stances included
 
 ---------------------------------------------------------------------------
 -- Buttons
 ---------------------------------------------------------------------------
 
-local function TryNumber(fn, ...)
+-- A slot number, or nil when there is none or the game hides it.
+local function SlotNumber(value)
+  if not ns.Readable(value) then return nil end
+  value = tonumber(value)
+  if value and value > 0 then return value end
+end
+
+local function TrySlot(fn, ...)
   if type(fn) ~= "function" then return nil end
   local ok, value = pcall(fn, ...)
-  value = ok and tonumber(value) or nil
-  if value and value > 0 then return value end
+  if ok then return SlotNumber(value) end
 end
 
 -- The action slot a button shows now, bar pages and stances included.
 local function ButtonSlot(button)
-  local slot = tonumber(button.action)
-  if slot and slot > 0 then return slot end
-  return TryNumber(button.GetPagedID, button)
-    or TryNumber(ActionButton_GetPagedID, button)
-    or TryNumber(button.GetAttribute, button, "action")
+  return SlotNumber(button.action)
+    or TrySlot(button.GetPagedID, button)
+    or TrySlot(ActionButton_GetPagedID, button)
+    or TrySlot(button.GetAttribute, button, "action")
+end
+
+local function Shown(button)
+  local ok, shown = pcall(button.IsVisible, button)
+  return ok and ns.Readable(shown) and shown == true
+end
+
+local function InCombat()
+  local ok, combat = pcall(InCombatLockdown)
+  return ok and ns.Readable(combat) and combat == true
 end
 
 local function FindButtons()
@@ -188,15 +208,59 @@ local function Analysis(spell)
   return analysis
 end
 
+local function HealRank(spellID)
+  local rank = spellID and ns.BySpellID[spellID]
+  if rank and rank.spell.kind == "heal" and rank.spell.class == ns.playerClass then return rank end
+end
+
+-- Out of combat: the heal rank in every action slot. A slot the game does
+-- not answer for keeps what was read before.
+local function Remember()
+  for slot = 1, MAX_SLOTS do
+    local spellID, holds = ns.ActionSpellID(slot)
+    if holds ~= "hidden" and holds ~= "error" then memory[slot] = HealRank(spellID) end
+  end
+end
+
+-- One line on a bar scan, step by step: the step where the buttons drop out
+-- tells why none glows.
+local function ScanText(steps, holds)
+  local kinds = {}
+  for kind, n in pairs(holds) do kinds[#kinds + 1] = ("%s %d"):format(kind, n) end
+  table.sort(kinds)
+  return ("%s, %d buttons, %d visible, %d with a slot; the slots hold %s; %d in the addon's data,"
+    .. " %d heal ranks read, %d remembered"):format(
+    date and date("%H:%M:%S") or "?", steps.buttons, steps.visible, steps.slot,
+    #kinds > 0 and table.concat(kinds, ", ") or "nothing", steps.data, steps.read, steps.remembered)
+end
+
 -- Your heal ranks on visible buttons: { [spell] = { [rank] = { button, ... } } }.
+-- In combat a slot the game gives no spell for is taken from memory.
 local function HealsOnBars()
+  local combat = InCombat()
+  if not combat then Remember() end
+  local steps = { buttons = #buttons, visible = 0, slot = 0, data = 0, read = 0, remembered = 0 }
+  local holds = {}
   local found, count = {}, 0
   for _, button in ipairs(buttons) do
-    local slot = button:IsVisible() and ButtonSlot(button)
-    local spellID = slot and ns.ActionSpellID(slot)
-    local rank = spellID and ns.BySpellID[spellID]
-    if rank and rank.spell.kind == "heal" and rank.spell.class == ns.playerClass then
-      seenSlots[slot] = button
+    local shown = Shown(button)
+    if shown then steps.visible = steps.visible + 1 end
+    local slot = shown and ButtonSlot(button)
+    local rank
+    if slot then
+      steps.slot = steps.slot + 1
+      local spellID, what = ns.ActionSpellID(slot)
+      holds[what] = (holds[what] or 0) + 1
+      if spellID and ns.BySpellID[spellID] then steps.data = steps.data + 1 end
+      rank = HealRank(spellID)
+      if rank then
+        steps.read = steps.read + 1
+      elseif combat and not spellID then
+        rank = memory[slot]
+        if rank then steps.remembered = steps.remembered + 1 end
+      end
+    end
+    if rank then
       local byRank = found[rank.spell] or {}
       found[rank.spell] = byRank
       if not byRank[rank] then
@@ -206,6 +270,7 @@ local function HealsOnBars()
       table.insert(byRank[rank], button)
     end
   end
+  diag.scans[combat and "in" or "out"] = ScanText(steps, holds)
   return found, count
 end
 
@@ -400,6 +465,7 @@ function Glow.Update()
   if not ok then
     pcall(ClearAll)
     ResetStatus()
+    diag.lastError = tostring(err)
     if not reportedError then
       reportedError = true
       ns.Print("glow error, please report it: " .. tostring(err))
@@ -439,10 +505,11 @@ end
 function Glow.DebugText()
   if not ns.HelperOn("glow") then diag.mode = "off" end
   return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves; since login %d curve"
-    .. " and %d brightness refusals, %d buttons without an overlay%s"):format(
+    .. " and %d brightness refusals, %d buttons without an overlay%s%s"):format(
     diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved,
     diag.curveRefusals, diag.alphaRefusals, diag.noOverlay,
-    diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "")
+    diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "",
+    diag.lastError and ("; last error: " .. diag.lastError) or "")
 end
 
 -- What the game says about an action slot: type, ID and subtype, each one
@@ -460,21 +527,38 @@ local function DescribeAction(slot)
   return ("%s %s %s"):format(value(results[2]), value(results[3]), value(results[4]))
 end
 
--- For /dr health: the heal ranks found on visible buttons, and for a few
--- slots seen holding a heal rank, what the game says about them and their
--- button now (a druid form, or a hidden action bar, would show here).
-function Glow.BarLines()
-  local lines = { ("bars: %d heal ranks on visible buttons at this update"):format(lastCounts.heals) }
-  local shown = 0
-  for slot, button in pairs(seenSlots) do
-    if shown >= 4 then break end
-    shown = shown + 1
-    local name = button.GetName and button:GetName() or "?"
-    lines[#lines + 1] = ("slot %d, seen with a heal on %s: action now %s; %s visible %s, shows slot %s"):format(
-      slot, tostring(name), DescribeAction(slot), tostring(name), ns.Describe(button.IsVisible, button),
-      tostring(ButtonSlot(button)))
+-- The buttons showing a slot now, "(hidden)" after those not on screen.
+local function ShownOn(slot)
+  local names = {}
+  for _, button in ipairs(buttons) do
+    if ButtonSlot(button) == slot then
+      local name = button.GetName and button:GetName() or "?"
+      names[#names + 1] = tostring(name) .. (Shown(button) and "" or " (hidden)")
+    end
   end
-  if shown == 0 then lines[#lines + 1] = "no slot with a heal rank seen since login" end
+  return #names > 0 and table.concat(names, ", ") or "no button"
+end
+
+-- For /dr health: the last bar scan in and out of combat, step by step, and
+-- for a few slots remembered with a heal rank, what the game says about them
+-- and which buttons show them now (a druid form, or a hidden action bar,
+-- would show here).
+function Glow.BarLines()
+  local lines = {
+    ("bars: %d heal ranks on visible buttons at this update"):format(lastCounts.heals),
+    "last scan out of combat: " .. (diag.scans.out or "none since login"),
+    "last scan in combat: " .. (diag.scans["in"] or "none since login"),
+  }
+  local slots = {}
+  for slot in pairs(memory) do slots[#slots + 1] = slot end
+  table.sort(slots)
+  lines[#lines + 1] = ("%d slots remembered with a heal rank"):format(#slots)
+  for i = 1, math.min(4, #slots) do
+    local slot = slots[i]
+    local rank = memory[slot]
+    lines[#lines + 1] = ("slot %d remembered %s rank %d: the game says now %s; shown on %s"):format(
+      slot, rank.spell.name, rank.rank or rank.index, DescribeAction(slot), ShownOn(slot))
+  end
   return lines
 end
 
