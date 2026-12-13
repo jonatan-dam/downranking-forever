@@ -6,6 +6,7 @@ The newest version comes first. The packager uploads this file as the release no
 
 - **Glow on bars** now lights when you target a party member, not only for heals on yourself. Forever hides a party member's maximum health from addons as well as their current health, so the glow had nothing to go on. Now the game compares the hidden missing health with each rank itself.
 - **Glow on bars** now lights heals over time too, such as Rejuvenation and Renew. They count with their whole total, as in the tooltip's missing-health suggestion. Before, only heals with a direct part could glow.
+- **Glow on bars** no longer lights Rejuvenation or Renew while your own is already ticking on the one you would heal, so following the glow does not waste mana on recasting it. Where the game hides that aura from addons, the glow stays as before.
 
 ## 1.0.0
 

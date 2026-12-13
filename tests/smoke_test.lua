@@ -111,10 +111,11 @@ function Mock:RegisterEvent(event)
   self.events = self.events or {}
   self.events[event] = true
 end
-function Mock:RegisterUnitEvent(event, unit)
-  assert(type(event) == "string" and type(unit) == "string")
+function Mock:RegisterUnitEvent(event, ...)
+  assert(type(event) == "string" and select("#", ...) >= 1 and select("#", ...) <= 2)
+  for i = 1, select("#", ...) do assert(type(select(i, ...)) == "string") end
   self.events = self.events or {}
-  self.events[event] = unit
+  self.events[event] = table.concat({ ... }, ",") -- registering again replaces the units, as in game
 end
 function Mock:UnregisterEvent(event)
   if self.events then self.events[event] = nil end
@@ -434,7 +435,8 @@ check(ns.db.missing == false, "a valid saved setting is kept")
 check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and probe report are dropped")
 ns.db.missing = true
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
-check(eventFrame.events.UNIT_AURA == "player", "UNIT_AURA registered for the player only")
+check(eventFrame.events.UNIT_AURA == "player,target", "UNIT_AURA registered for you and your target, got "
+  .. tostring(eventFrame.events.UNIT_AURA))
 check(ns.IsRankKnown(hw1) and ns.IsRankKnown(hw3), "lower ranks count as known")
 check(not ns.IsRankKnown(spellRank("SHAMAN", "healing-wave", 6)), "rank 6 not known")
 
@@ -1334,6 +1336,8 @@ do
   check(ns.Glow.Pick(analysis, ranks, 50) == big, "50 missing: the bigger heal over time")
   check(ns.Glow.Pick(analysis, ranks, 100) == big, "100 missing: Regrowth's 40 at once covers less, so the biggest")
   check(ns.Glow.MissingBands({ small, big, regrowth })[small][2] == 32, "the bands count heals over time too")
+  -- Your own heal over time already running: only the heal with a direct part is left.
+  check(ns.Glow.Pick(analysis, ranks, 30, true) == regrowth, "a running heal over time is not picked again")
   -- A channelled heal (Tranquility) is never picked, not even as the biggest.
   local tranquility = { mana = 375, rank = { rank = 1, index = 4, channel = true }, low = 900, available = true }
   results[4], ranks[tranquility.rank] = tranquility, {}
@@ -1397,6 +1401,85 @@ check(gateStates() == "-,-,-" and alphas() == "-,1,-",
   "readable health closes the gates, got " .. gateStates() .. " / " .. alphas())
 issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
 ns.Glow.Invalidate()
+
+-- Your own heal over time already on the unit you would heal is not lit
+-- again. Someone else's, one on another unit, or one the game hides changes
+-- nothing. A druid with Rejuvenation rank 2 on button 1.
+do
+  local realClass, savedActions = ns.playerClass, { actions[1], actions[2], actions[3] }
+  ns.playerClass = "DRUID"
+  knownIDs[774], knownIDs[1058] = true, true
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = { "spell", 1058 }, nil, nil
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- rescans the bars
+  local auras = {} -- [unit] = { [spell ID] = aura }
+  local function byID(unit, id)
+    refuse(type(unit) == "string" and type(id) == "number", "an aura asked for by unit and spell ID")
+    return auras[unit] and auras[unit][id]
+  end
+  C_UnitAuras = { GetUnitAuraBySpellID = byID }
+  ns.Glow.Invalidate()
+  check(litButtons() == "1", "no Rejuvenation on the target: it glows, got " .. litButtons())
+  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation no;"),
+    "the record says yours is not running, got " .. ns.Glow.DebugText())
+
+  auras.target = { [774] = { spellId = 774, sourceUnit = "player" } }
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+  check(litButtons() == "", "your Rejuvenation (rank 1) on the target: rank 2 does not glow, got " .. litButtons())
+  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation yes;"),
+    "the record says yours is running, got " .. ns.Glow.DebugText())
+
+  auras.target[774].sourceUnit = "party1"
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+  check(litButtons() == "1", "another druid's Rejuvenation: it glows, got " .. litButtons())
+
+  auras.target, auras.player = nil, { [1058] = { spellId = 1058, sourceUnit = "player" } }
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "player")
+  check(litButtons() == "1", "yours on you while the heal goes to the target: it glows, got " .. litButtons())
+  world.target = false -- no target: the heal goes to you, where yours runs
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "", "no target, yours on you: it does not glow, got " .. litButtons())
+  world.target, auras.player = true, nil
+
+  -- Hidden by the game: the aura, its caster, or the whole call.
+  auras.target = { [1058] = "a hidden aura" }
+  issecretvalue = function(value) return value == "a hidden aura" or value == "a hidden caster" end
+  ns.Glow.Request()
+  check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation hidden"),
+    "a hidden aura: it glows as before, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  auras.target = { [1058] = { sourceUnit = "a hidden caster" } }
+  ns.Glow.Request()
+  check(litButtons() == "1", "a hidden caster: it glows as before, got " .. litButtons())
+  issecretvalue = nil
+  C_UnitAuras.GetUnitAuraBySpellID = function() error("Auras cannot be accessed when secret") end
+  ns.Glow.Request()
+  check(litButtons() == "1", "a refused aura call: it glows as before, got " .. litButtons())
+  C_UnitAuras = nil
+  ns.Glow.Request()
+  check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation no API"),
+    "a client without the aura call: it glows as before, got " .. litButtons())
+
+  -- In combat an aura change on the target updates the glow at once.
+  C_UnitAuras = { GetUnitAuraBySpellID = byID }
+  auras.target = { [1058] = { sourceUnit = "player" } }
+  world.combat, timers.queue = true, true
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+  check(flushTimers() == 1 and litButtons() == "", "in combat your new Rejuvenation stops the glow, got " .. litButtons())
+  world.combat = false
+
+  C_UnitAuras, ns.playerClass = nil, realClass
+  knownIDs[774], knownIDs[1058] = nil, nil
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = savedActions[1], savedActions[2], savedActions[3]
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  ns.Glow.Invalidate()
+  check(litButtons() == "2", "the shaman's bars glow again, got " .. litButtons())
+  -- Without a heal over time on the bars, aura changes in combat wait for health events.
+  world.combat, timers.queue = true, true
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+  check(flushTimers() == 0, "no heal over time on the bars: a target aura in combat asks for nothing")
+  world.combat = false
+end
 
 -- /dr health asks for each value on its own and saves what it found.
 output = {}
