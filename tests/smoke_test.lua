@@ -86,6 +86,24 @@ function Mock:SetPoint(point, relativeTo, relativePoint)
   assert(ANCHORS[point], "SetPoint: unknown anchor " .. tostring(point))
   if type(relativePoint) == "string" then assert(ANCHORS[relativePoint], "SetPoint: unknown anchor " .. relativePoint) end
 end
+-- StatusBar: the range and value are kept, so tests can work out the fill.
+function Mock:SetMinMaxValues(low, high)
+  assert(type(low) == "number" and type(high) == "number" and high > low, "SetMinMaxValues needs a range")
+  self.barMin, self.barMax = low, high
+end
+function Mock:SetValue(value)
+  assert(type(value) == "number", "SetValue needs a number")
+  self.barValue = value
+end
+function Mock:GetStatusBarTexture()
+  self.barTexture = self.barTexture or NewObject("Texture")
+  return self.barTexture
+end
+-- How full a status bar is, 0 to 1, as the game clamps it.
+local function BarFill(bar)
+  local fill = (bar.barValue - bar.barMin) / (bar.barMax - bar.barMin)
+  return math.max(0, math.min(1, fill))
+end
 function Mock:CreateFontString() return NewObject("FontString") end
 function Mock:CreateTexture() return NewObject("Texture") end
 function Mock:RegisterEvent(event)
@@ -1271,11 +1289,65 @@ check(logged("it lights the right one itself"), "/dr helper says the game lights
 world.health = 1000 -- full: nothing shows
 ns.Glow.Request()
 check(alphas() == "-,-,-", "full health shows nothing, got " .. alphas())
-issecretvalue = function() return true end -- the maximum hidden too (an enemy): no curves
+issecretvalue = function() return true end -- the maximum hidden too (a party member): no curves
 world.health = 740
 ns.Glow.Request()
-check(alphas() == "-,-,-", "with the maximum hidden too, nothing shows")
-issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType = nil, nil, nil, nil
+check(alphas() == "-,-,-", "with the maximum hidden too and no gates, nothing shows")
+
+-- With the maximum hidden, the gates: two status bars per button fed the
+-- hidden missing health. The glow is on the button when the bar for the low
+-- edge is full and the one for the high edge empty.
+function UnitHealthMissing() return world.maxHealth - world.health end
+-- Only health is hidden: the action slots stay readable, as in game.
+issecretvalue = function(value) return value == world.health or value == world.maxHealth end
+local function gateStates()
+  local out = {}
+  for i = 1, 3 do
+    local gate = ns.Glow.TestGate(barButtons[i])
+    if not gate then
+      out[i] = "-"
+    else
+      out[i] = (BarFill(gate.above) == 1 and BarFill(gate.within) == 0) and "1" or "0"
+    end
+  end
+  return table.concat(out, ",")
+end
+-- Bars: rank 1 (heals 70), rank 3 (261), rank 5 (499).
+local gateCases = {
+  { 740, "0,1,0", "260 missing: rank 3" },
+  { 739, "0,1,0", "261 missing, exactly what rank 3 heals: rank 3" },
+  { 738, "0,0,1", "262 missing: rank 5" },
+  { 950, "1,0,0", "50 missing: rank 1" },
+  { 999, "1,0,0", "1 missing: rank 1" },
+  { 300, "0,0,1", "700 missing, more than any heals: the biggest" },
+  { 1000, "0,0,0", "full health: none" },
+}
+for _, case in ipairs(gateCases) do
+  world.health = case[1]
+  eventFrame:Fire("OnEvent", "UNIT_HEALTH", "target")
+  check(gateStates() == case[2], "gates, " .. case[3] .. ", got " .. gateStates())
+end
+check(alphas() == "-,-,-", "the gates light no overlay of their own")
+check(ns.Glow.DebugText():find("^glow: gates, unit target %(hidden%)")
+  and ns.Glow.DebugText():find("3 on gates"), "the glow's record shows the gates, got " .. ns.Glow.DebugText())
+output = {}
+SlashCmdList.DOWNRANKFOREVER("helper")
+check(logged("through the addon's gates"), "/dr helper says the gates light the button")
+-- A refused missing health is counted and opens nothing.
+UnitHealthMissing = function() error("not allowed here") end
+ns.Glow.Request()
+check(gateStates() == "-,-,-" and ns.Glow.DebugText():find("last: missing health: .*not allowed here"),
+  "a refused missing health is recorded, got " .. ns.Glow.DebugText())
+UnitHealthMissing = function() return world.maxHealth - world.health end
+world.health = 740
+ns.Glow.Request()
+check(gateStates() == "0,1,0", "the gates come back, got " .. gateStates())
+-- Readable health again: the gates close and the glow is direct.
+issecretvalue = nil
+ns.Glow.Request()
+check(gateStates() == "-,-,-" and alphas() == "-,1,-",
+  "readable health closes the gates, got " .. gateStates() .. " / " .. alphas())
+issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
 ns.Glow.Invalidate()
 
 -- /dr health asks for each value on its own and saves what it found.

@@ -20,7 +20,8 @@ The game does not let an addon choose what you cast: casting must come from your
 
 - **Glow on bars.** Put a few ranks of a heal on your action bars: the default ones, or those of a bar addon built on LibActionButton, such as Bartender4 (ElvUI should work too, but is not tested). While someone is missing health, the button holding the cheapest of those ranks whose direct heal covers it pulses white. When none covers it, the biggest rank pulses.
   - It updates live, also in combat. If the game stops saying what a button holds during a fight, the glow goes by what it read there before the fight.
-  - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. This needs the unit's maximum health, which the game shows for you; for party members it has not been tested yet.
+  - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. That needs the unit's maximum health, which the game shows only for you.
+  - For a party member the game hides the maximum health too. There each button gets two hidden status bars that the game fills from the missing health, and the glow shows only when the fills say it is that rank's turn. Again the addon never sees the number.
   - Each direct heal on your bars gets its own glow; heals over time are left out.
   - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
@@ -104,10 +105,9 @@ Crits raise every rank by the same share, so they do not change which rank is be
 - The missing-health suggestion uses the low end of each rank's range and ignores crits. A heal over time on top of a direct heal (Regrowth) does not count toward it; a pure heal over time (Renew, Rejuvenation, Riptide) counts its whole total, healed over its duration. It only works on yourself and your group, where health values are exact.
 - The TOC targets interface `16001`, the version the other Forever addons use.
 - The glow works with the default action bars and with bar addons built on LibActionButton: Bartender4 is tested, ElvUI is not. Other bar addons, such as Dominos, use their own buttons, and the addon does not find those.
-- Forever runs on the newer game engine, which hides numbers from addons. `/dr health` showed that your current health is hidden at all times, in and out of combat. Your maximum health is readable; an enemy's is hidden too.
+- Forever runs on the newer game engine, which hides numbers from addons. `/dr health` showed that your current health is hidden at all times, in and out of combat. Your maximum health is readable; a party member's or an enemy's is hidden too.
   - So the tooltip's missing-health line cannot appear in Forever.
-  - The glow still works, through curves the game evaluates itself (see the glow above).
-  - Without a readable maximum health, as for an enemy, there is no glow.
+  - The glow still works, through curves or status bars the game fills itself (see the glow above).
   - `/dr helper` tells you which way the glow is working.
   - In combat the game also hides your spell power, and may hide a spell's description, mana cost and cast time. The addon then uses what the game showed before the fight: your spell power and each spell's numbers, talents included. For a spell the game never showed, it uses its own data. A buff that starts mid-fight counts from the next fight on.
 

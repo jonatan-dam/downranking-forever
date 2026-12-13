@@ -6,16 +6,25 @@
 -- information: you still press the button, which is all an addon may do.
 -- On with /dr helper glow or both.
 --
--- Two ways to light it:
+-- Three ways to light it:
 --   direct  where the game lets addons read health, the addon picks the rank
 --   curves  Forever hides current health from addons, even out of combat.
 --           There the addon works out, for each rank on your bars, the range
 --           of health percent in which that rank is the one to cast (it can:
---           maximum health stays readable). It gives the game a step curve
---           per button, 1 in that range and 0 outside, and the game turns
---           the hidden health into each button's brightness. The addon never
---           learns the health or which button shines. Forever addons such as
---           HealerTrafficLight and ThreatPlates work the same way.
+--           your maximum health stays readable). It gives the game a step
+--           curve per button, 1 in that range and 0 outside, and the game
+--           turns the hidden health into each button's brightness. The addon
+--           never learns the health or which button shines. Forever addons
+--           such as HealerTrafficLight and ThreatPlates work the same way.
+--   gates   A party member's maximum health is hidden too, so percent bands
+--           cannot be worked out. Each button then gets a gate: two
+--           invisible status bars fed the hidden missing health, which a
+--           status bar accepts. One is full only when more is missing than
+--           the band's low edge, the other empty only when no more than its
+--           high edge is. The glow hangs from the ends of their fills inside
+--           a frame that clips it: it lands on the button only when both
+--           hold, and is pushed out of sight otherwise. Forever's
+--           UsefulPlatesAndTooltips lights its lethal glow the same way.
 local _, ns = ...
 
 local Glow = {}
@@ -39,15 +48,17 @@ local overlays = {} -- [button] = overlay frame
 local lit = {}      -- [button] = true while its overlay shows (directly lit, or brightness set by a curve)
 local cache, cacheTime = {}, nil
 local curves = {}   -- [key] = curve, kept while the session lasts (see CurveFor)
+local gates = {}    -- [button] = gate (see Gate), or false when the game refused one
+local opened = {}   -- [button] = true while its gate is set to a band
 local pending = false
-local lastCounts = { heals = 0, lit = 0, curved = 0 }
+local lastCounts = { heals = 0, lit = 0, curved = 0, gated = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
 -- What the last update decided, and what the game refused since login, for
 -- /dr helper and /dr health.
 local diag = {
   mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
-  curveRefusals = 0, alphaRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
+  curveRefusals = 0, alphaRefusals = 0, gateRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
   scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
 }
 -- Your heal ranks by action slot, as last read: [slot] = rank. A slot the
@@ -150,18 +161,16 @@ end
 -- combat the addon just shows and hides overlays it already has.
 -- The overlay's own alpha belongs to the curves (on or off); the pulse runs
 -- on an inner frame, so the two multiply instead of fighting.
-local function Overlay(button)
-  local overlay = overlays[button]
-  if overlay or InCombatLockdown() then return overlay end
-
-  overlay = CreateFrame("Frame", nil, button)
-  overlay:SetAllPoints(button)
-  overlay:SetFrameLevel((button:GetFrameLevel() or 0) + 5)
-  local pulseFrame = CreateFrame("Frame", nil, overlay)
-  pulseFrame:SetAllPoints(overlay)
-
+local function ButtonSize(button)
   local size = button:GetWidth()
   if not size or size <= 0 then size = 36 end
+  return size
+end
+
+-- The rings, the shine and the pulse, on an overlay the size of the button.
+local function Decorate(overlay, size)
+  local pulseFrame = CreateFrame("Frame", nil, overlay)
+  pulseFrame:SetAllPoints(overlay)
   for _ = 1, 2 do -- two layers of added light make the ring brighter
     local ring = pulseFrame:CreateTexture(nil, "OVERLAY")
     ring:SetTexture(BORDER)
@@ -175,7 +184,6 @@ local function Overlay(button)
   shine:SetBlendMode("ADD")
   shine:SetVertexColor(1, 1, 1)
   shine:SetAllPoints(pulseFrame)
-  overlay:Hide()
 
   local pulse = pulseFrame.CreateAnimationGroup and pulseFrame:CreateAnimationGroup()
   if pulse then
@@ -188,14 +196,84 @@ local function Overlay(button)
       overlay.pulse = pulse
     end
   end
+end
 
+local function Overlay(button)
+  local overlay = overlays[button]
+  if overlay or InCombatLockdown() then return overlay end
+
+  overlay = CreateFrame("Frame", nil, button)
+  overlay:SetAllPoints(button)
+  overlay:SetFrameLevel((button:GetFrameLevel() or 0) + 5)
+  Decorate(overlay, ButtonSize(button))
+  overlay:Hide()
   overlays[button] = overlay
   return overlay
 end
 
+-- A gate (see the top of the file), made out of combat. Its parts:
+--   clip    a frame twice the button's size on the button, clipping its
+--           children; a closed gate moves the glow GATE_REACH sizes away
+--   above   full when more is missing than the band's low edge
+--   within  empty when no more is missing than the band's high edge
+--   overlay the glow, centred on where within's fill ends
+-- above starts GATE_REACH sizes left of the button's centre, within starts
+-- where above's fill ends, so the glow is on the button only with above
+-- full and within empty. A wrong `above` moves it left, a wrong `within`
+-- right: the two never cancel out.
+local GATE_REACH = 4
+local BAR_TEXTURE = "Interface\\Buttons\\WHITE8X8"
+
+local function GatesAvailable()
+  return type(UnitHealthMissing) == "function"
+end
+
+local function MakeGate(button)
+  local size = ButtonSize(button)
+  local reach = size * GATE_REACH
+  local clip = CreateFrame("Frame", nil, button)
+  clip:SetSize(size * 2, size * 2) -- the ring reaches 0.9 sizes from the centre
+  clip:SetPoint("CENTER", button, "CENTER")
+  clip:SetFrameLevel((button:GetFrameLevel() or 0) + 5)
+  clip:SetClipsChildren(true)
+  local function Bar()
+    local bar = CreateFrame("StatusBar", nil, clip)
+    bar:SetSize(reach, 1)
+    bar:SetStatusBarTexture(BAR_TEXTURE)
+    bar:SetStatusBarColor(0, 0, 0, 0)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    return bar
+  end
+  local above, within = Bar(), Bar()
+  above:SetPoint("LEFT", clip, "CENTER", -reach, 0)
+  within:SetPoint("LEFT", above:GetStatusBarTexture(), "RIGHT", 0, 0)
+  local overlay = CreateFrame("Frame", nil, clip)
+  overlay:SetSize(size, size)
+  overlay:SetPoint("CENTER", within:GetStatusBarTexture(), "RIGHT", 0, 0)
+  Decorate(overlay, size)
+  clip:Hide()
+  return { clip = clip, above = above, within = within, overlay = overlay }
+end
+
+local function Gate(button)
+  local gate = gates[button]
+  if gate ~= nil or InCombatLockdown() or not GatesAvailable() then return gate or nil end
+  local ok, made = pcall(MakeGate, button)
+  if not ok then
+    diag.gateRefusals = diag.gateRefusals + 1
+    diag.lastRefusal = "making a gate: " .. tostring(made)
+  end
+  gates[button] = ok and made or false
+  return gates[button] or nil
+end
+
 local function PrepareOverlays()
   if InCombatLockdown() then return end
-  for _, button in ipairs(buttons) do Overlay(button) end
+  for _, button in ipairs(buttons) do
+    Overlay(button)
+    Gate(button)
+  end
 end
 
 -- Shows the overlay at the given alpha (1 when lit directly, or the value a
@@ -228,9 +306,55 @@ local function SetGlow(button, show, alpha)
   return true
 end
 
+local function CloseGate(button)
+  local gate = gates[button]
+  if gate and gate.clip:IsShown() then
+    if gate.overlay.pulse then gate.overlay.pulse:Stop() end
+    gate.clip:Hide()
+  end
+end
+
+-- Sets a button's gate to a band of missing health, `low` excluded and `high`
+-- included (nil: no high edge), for the hidden amount missing. Health is
+-- whole numbers, so each bar runs over one point: its fill is 0 or 1.
+-- `missing` is hidden from the addon: it only goes into the bars.
+local function OpenGate(button, low, high, missing)
+  local gate = Gate(button)
+  if not gate then
+    diag.noOverlay = diag.noOverlay + 1
+    return false
+  end
+  local ok, err = pcall(function()
+    local lowEdge = math.floor(low)
+    gate.above:SetMinMaxValues(lowEdge, lowEdge + 1)
+    gate.above:SetValue(missing)
+    if high then
+      local highEdge = math.floor(high)
+      gate.within:SetMinMaxValues(highEdge, highEdge + 1)
+      gate.within:SetValue(missing)
+    else
+      gate.within:SetMinMaxValues(0, 1)
+      gate.within:SetValue(0)
+    end
+  end)
+  if not ok then
+    diag.gateRefusals = diag.gateRefusals + 1
+    diag.lastRefusal = "gate: " .. tostring(err)
+    CloseGate(button)
+    return false
+  end
+  if not gate.clip:IsShown() then
+    gate.clip:Show()
+    if gate.overlay.pulse then gate.overlay.pulse:Play() end
+  end
+  return true
+end
+
 local function ClearAll()
   for button in pairs(lit) do SetGlow(button, false) end
   wipe(lit)
+  for button in pairs(opened) do CloseGate(button) end
+  wipe(opened)
 end
 
 ---------------------------------------------------------------------------
@@ -344,23 +468,31 @@ local function Cheaper(a, b)
   return a.mana < b.mana or (a.mana == b.mana and a.rank.rank < b.rank.rank)
 end
 
+-- The bigger direct heal; of two the same, the cheaper.
+local function Bigger(a, b)
+  local coverA, coverB = ns.CoverAmount(a), ns.CoverAmount(b)
+  return coverA > coverB or (coverA == coverB and Cheaper(a, b))
+end
+
 -- Of the ranks you placed, the cheapest whose direct heal covers `missing`,
 -- else the one with the biggest direct heal.
 function Glow.Pick(analysis, ranks, missing)
   local pick, biggest
   for _, res in ipairs(Candidates(analysis, ranks)) do
-    local cover = ns.CoverAmount(res)
-    if cover >= missing and (not pick or Cheaper(res, pick)) then pick = res end
-    if not biggest or cover > ns.CoverAmount(biggest) then biggest = res end
+    if ns.CoverAmount(res) >= missing and (not pick or Cheaper(res, pick)) then pick = res end
+    if not biggest or Bigger(res, biggest) then biggest = res end
   end
   return pick or biggest
 end
 
--- The same choice as Glow.Pick for every amount missing at once, as health
--- percent bands for a unit with maxHealth: { [res] = { {from, to}, ... } },
--- `from` included, `to` not. A rank whose heal is h covers what is missing
--- while health is at least 1 - h / maxHealth. Nothing is picked at full health.
-function Glow.Bands(list, maxHealth)
+-- The same choice as Glow.Pick for every amount missing at once, as one band
+-- of missing health per rank: { [res] = { low, high } }, `low` excluded and
+-- `high` included; high is nil for the biggest heal, picked however much is
+-- missing. Nothing is picked at full health (`low` is at least 0).
+-- Each rank gets one band: as the amount grows, the ranks that cover it
+-- only get fewer, so the cheapest of them never comes back once it changed,
+-- and the biggest is the cheapest covering the last step.
+function Glow.MissingBands(list)
   local covers = {}
   for _, res in ipairs(list) do covers[#covers + 1] = ns.CoverAmount(res) end
   table.sort(covers)
@@ -369,20 +501,16 @@ function Glow.Bands(list, maxHealth)
     if cover > 0 and cover ~= steps[#steps] then steps[#steps + 1] = cover end
   end
 
-  -- Health and heals are whole numbers. Each edge sits half a health point
-  -- below the health where a rank just covers what is missing, so rounding
-  -- in the game's percent cannot move an exact match to a bigger rank.
-  local full = (maxHealth - 0.5) / maxHealth
   local bands = {}
-  local function add(res, from, to)
-    from, to = math.max(0, from), math.min(full, to)
-    if res and to > from then
-      bands[res] = bands[res] or {}
-      table.insert(bands[res], { from, to })
+  local function add(res, low, high)
+    if not res then return end
+    local band = bands[res]
+    if band then
+      band[1] = math.min(band[1], low)
+      band[2] = (band[2] and high) and math.max(band[2], high) or nil
+    else
+      bands[res] = { low, high }
     end
-  end
-  local function percent(missing)
-    return missing <= 0 and full or (maxHealth - missing - 0.5) / maxHealth
   end
 
   -- Missing between two steps: the cheapest rank covering the upper step.
@@ -392,15 +520,35 @@ function Glow.Bands(list, maxHealth)
     for _, res in ipairs(list) do
       if ns.CoverAmount(res) >= high and (not pick or Cheaper(res, pick)) then pick = res end
     end
-    add(pick, percent(high), percent(low))
+    add(pick, low, high)
     low = high
   end
   -- Missing more than any rank heals: the biggest.
   local biggest
   for _, res in ipairs(list) do
-    if not biggest or ns.CoverAmount(res) > ns.CoverAmount(biggest) then biggest = res end
+    if not biggest or Bigger(res, biggest) then biggest = res end
   end
-  add(biggest, 0, percent(low))
+  add(biggest, low, nil)
+  return bands
+end
+
+-- The same bands as health percent for a unit with maxHealth:
+-- { [res] = { {from, to}, ... } }, `from` included, `to` not. A rank whose
+-- heal is h covers what is missing while health is at least 1 - h / maxHealth.
+function Glow.Bands(list, maxHealth)
+  -- Health and heals are whole numbers. Each edge sits half a health point
+  -- below the health where a rank just covers what is missing, so rounding
+  -- in the game's percent cannot move an exact match to a bigger rank.
+  local full = (maxHealth - 0.5) / maxHealth
+  local function percent(missing)
+    if not missing then return 0 end
+    return missing <= 0 and full or (maxHealth - missing - 0.5) / maxHealth
+  end
+  local bands = {}
+  for res, band in pairs(Glow.MissingBands(list)) do
+    local from, to = math.max(0, percent(band[2])), math.min(full, percent(band[1]))
+    if to > from then bands[res] = { { from, to } } end
+  end
   return bands
 end
 
@@ -464,7 +612,31 @@ end
 
 local function ResetStatus()
   lastReason = nil
-  lastCounts.heals, lastCounts.lit, lastCounts.curved = 0, 0, 0
+  lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = 0, 0, 0, 0
+end
+
+-- The hidden amount the unit is missing, only to pass on to the gates.
+local function HiddenMissing(unit)
+  local ok, missing = pcall(UnitHealthMissing, unit)
+  if ok and missing ~= nil then return missing end
+  diag.gateRefusals = diag.gateRefusals + 1
+  diag.lastRefusal = "missing health: " .. (ok and "gave nil" or tostring(missing))
+end
+
+-- Sets the gates of the ranks on your bars to their bands of missing
+-- health. Returns { [button] = true } for each gate set.
+local function SetGates(heals, unit)
+  local set = {}
+  local hidden = HiddenMissing(unit)
+  if hidden == nil then return set end
+  for spell, ranks in pairs(heals) do
+    for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks))) do
+      for _, button in ipairs(ranks[res.rank]) do
+        if OpenGate(button, band[1], band[2], hidden) then set[button] = true end
+      end
+    end
+  end
+  return set
 end
 
 local function UpdateNow()
@@ -482,7 +654,7 @@ local function UpdateNow()
     ClearAll()
     lastReason, diag.mode = "form", "hidden in a form"
     diag.unit, diag.reason, diag.maxHealth = "-", "form", "-"
-    lastCounts.heals, lastCounts.lit, lastCounts.curved = count, 0, 0
+    lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = count, 0, 0, 0
     return
   end
 
@@ -494,6 +666,7 @@ local function UpdateNow()
   diag.mode = missing and "direct" or "none"
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
+  local gated = {} -- buttons whose gate is set to a band
   if missing then
     for spell, ranks in pairs(heals) do
       local pick = Glow.Pick(Analysis(spell), ranks, missing)
@@ -516,6 +689,20 @@ local function UpdateNow()
         end
       end
     end
+  elseif reason == "hidden" and hiddenUnit and GatesAvailable() then
+    -- The maximum is hidden too (a party member): the gates.
+    diag.mode = "gates"
+    gated = SetGates(heals, hiddenUnit)
+  end
+
+  local gatedCount = 0
+  for button in pairs(opened) do
+    if not gated[button] then CloseGate(button) end
+  end
+  wipe(opened)
+  for button in pairs(gated) do
+    opened[button] = true
+    gatedCount = gatedCount + 1
   end
 
   for button in pairs(lit) do
@@ -531,7 +718,7 @@ local function UpdateNow()
       if curved == 0 then litCount = litCount + 1 end
     end
   end
-  lastCounts.heals, lastCounts.lit, lastCounts.curved = count, litCount, curved
+  lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = count, litCount, curved, gatedCount
 end
 
 -- Runs often in combat. An error clears the glow and is reported once, not
@@ -579,13 +766,20 @@ function Glow.TestAlpha(button)
   if overlay and overlay:IsShown() then return overlay.gameAlpha end
 end
 
+-- For the tests: a button's gate while it is set to a band (in game what its
+-- bars hold is hidden, so only tests can read it).
+function Glow.TestGate(button)
+  local gate = gates[button]
+  if opened[button] and gate and gate.clip:IsShown() then return gate end
+end
+
 -- One line on what the glow last decided and what the game refused.
 function Glow.DebugText()
   if not ns.HelperOn("glow") then diag.mode = "off" end
-  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves; since login %d curve"
-    .. " and %d brightness refusals, %d buttons without an overlay%s%s"):format(
-    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved,
-    diag.curveRefusals, diag.alphaRefusals, diag.noOverlay,
+  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates; since login"
+    .. " %d curve and %d brightness refusals, %d gate refusals, %d buttons without an overlay%s%s"):format(
+    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated,
+    diag.curveRefusals, diag.alphaRefusals, diag.gateRefusals, diag.noOverlay,
     diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "",
     diag.lastError and ("; last error: " .. diag.lastError) or "")
 end
@@ -653,6 +847,11 @@ function Glow.StatusText()
     return text .. (". The game hides health from addons, so it lights the right one itself from the addon's"
       .. " curves (%d buttons follow the health).")
       :format(lastCounts.curved)
+  end
+  if lastCounts.gated > 0 then
+    return text .. (". The game hides that unit's health and maximum health from addons, so it lights the right"
+      .. " one itself through the addon's gates (%d buttons follow the health).")
+      :format(lastCounts.gated)
   end
   text = text .. (", %d lit now."):format(lastCounts.lit)
   if lastReason == "hidden" then
