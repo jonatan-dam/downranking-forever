@@ -1315,6 +1315,27 @@ do
   end
 end
 
+-- A pure heal over time (Rejuvenation) is picked by its whole total; a heal
+-- with one on top (Regrowth) by its direct heal.
+do
+  local rejuv1 = ns.EvaluateRank(ns.BySpellID[774], 20, 0)
+  check(rejuv1.instantLow == nil and ns.CoverAmount(rejuv1) > 0, "Rejuvenation covers with its total over time")
+  local small = { mana = 25, rank = { rank = 1 }, low = 32 }             -- a heal over time, 32 in all
+  local big = { mana = 40, rank = { rank = 2 }, low = 56 }
+  local regrowth = { mana = 80, rank = { rank = 3 }, instantLow = 40, low = 120 }
+  local results, ranks = {}, {}
+  for i, res in ipairs({ small, big, regrowth }) do
+    res.available, res.rank.index = true, i
+    results[i] = res
+    ranks[res.rank] = {}
+  end
+  local analysis = { results = results }
+  check(ns.Glow.Pick(analysis, ranks, 30) == small, "a heal over time covering 30 is picked")
+  check(ns.Glow.Pick(analysis, ranks, 50) == big, "50 missing: the bigger heal over time")
+  check(ns.Glow.Pick(analysis, ranks, 100) == big, "100 missing: Regrowth's 40 at once covers less, so the biggest")
+  check(ns.Glow.MissingBands({ small, big, regrowth })[small][2] == 32, "the bands count heals over time too")
+end
+
 -- With the maximum hidden, the gates: two status bars per button fed the
 -- hidden missing health. The glow is on the button when the bar for the low
 -- edge is full and the one for the high edge empty.

@@ -18,11 +18,11 @@ For your own ranks it reads the numbers from the game itself: each rank's amount
 
 The game does not let an addon choose what you cast: casting must come from your key press, and macros cannot check health. Within those rules, two helpers get close. Choose them in the `/dr` window's second dropdown or with `/dr helper`: **Glow on bars** (the default), **Modifier macros**, **Glow and macros**, or **No helpers**.
 
-- **Glow on bars.** Put a few ranks of a heal on your action bars: the default ones, or those of a bar addon built on LibActionButton, such as Bartender4 (ElvUI should work too, but is not tested). While someone is missing health, the button holding the cheapest of those ranks whose direct heal covers it pulses white. When none covers it, the biggest rank pulses.
+- **Glow on bars.** Put a few ranks of a heal on your action bars: the default ones, or those of a bar addon built on LibActionButton, such as Bartender4 (ElvUI should work too, but is not tested). While someone is missing health, the button holding the cheapest of those ranks that covers it pulses white: with its direct heal, or, for a heal over time like Rejuvenation or Renew, with its whole total. When none covers it, the biggest rank pulses.
   - It updates live, also in combat. If the game stops saying what a button holds during a fight, the glow goes by what it read there before the fight.
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. That needs the unit's maximum health, which the game shows only for you.
   - For a party member the game hides the maximum health too. There each button gets two hidden status bars that the game fills from the missing health, and the glow shows only when the fills say it is that rank's turn. Again the addon never sees the number.
-  - Each direct heal on your bars gets its own glow; heals over time are left out.
+  - Each heal on your bars gets its own glow, so a Rejuvenation and a Healing Touch rank may pulse at once. Regrowth counts only its direct heal, as in the tooltip.
   - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
   - In Forever any friendly target works, as long as the game shows its maximum health.
