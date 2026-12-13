@@ -1294,6 +1294,27 @@ world.health = 740
 ns.Glow.Request()
 check(alphas() == "-,-,-", "with the maximum hidden too and no gates, nothing shows")
 
+-- Two ranks that heal the same: the cheaper is picked, also above what any
+-- heals, and each rank gets one band.
+do
+  local small = { mana = 20, rank = { rank = 1 }, instantLow = 100 }
+  local dear = { mana = 60, rank = { rank = 2 }, instantLow = 300 }
+  local cheap = { mana = 50, rank = { rank = 3 }, instantLow = 300 }
+  for _, order in ipairs({ { small, dear, cheap }, { cheap, dear, small }, { dear, small, cheap } }) do
+    local bands = ns.Glow.MissingBands(order)
+    check(bands[small][1] == 0 and bands[small][2] == 100, "tie: the small rank's band is (0, 100]")
+    check(bands[cheap][1] == 100 and bands[cheap][2] == nil, "tie: the cheaper big rank takes the rest")
+    check(bands[dear] == nil, "tie: the dearer big rank is never picked")
+    local results, ranks = {}, {}
+    for i, res in ipairs(order) do
+      res.available, res.rank.index = true, i
+      results[i] = res
+      ranks[res.rank] = {}
+    end
+    check(ns.Glow.Pick({ results = results }, ranks, 500) == cheap, "tie: Pick takes the cheaper biggest too")
+  end
+end
+
 -- With the maximum hidden, the gates: two status bars per button fed the
 -- hidden missing health. The glow is on the button when the bar for the low
 -- edge is full and the one for the high edge empty.

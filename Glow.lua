@@ -220,7 +220,8 @@ end
 -- above starts GATE_REACH sizes left of the button's centre, within starts
 -- where above's fill ends, so the glow is on the button only with above
 -- full and within empty. A wrong `above` moves it left, a wrong `within`
--- right: the two never cancel out.
+-- right. Both cannot be wrong at once (that would need more missing than
+-- the high edge and no more than the low one), so they never cancel out.
 local GATE_REACH = 4
 local BAR_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 
@@ -232,6 +233,7 @@ local function MakeGate(button)
   local size = ButtonSize(button)
   local reach = size * GATE_REACH
   local clip = CreateFrame("Frame", nil, button)
+  clip:Hide() -- at once, so a gate the game refuses halfway shows nothing
   clip:SetSize(size * 2, size * 2) -- the ring reaches 0.9 sizes from the centre
   clip:SetPoint("CENTER", button, "CENTER")
   clip:SetFrameLevel((button:GetFrameLevel() or 0) + 5)
@@ -252,7 +254,6 @@ local function MakeGate(button)
   overlay:SetSize(size, size)
   overlay:SetPoint("CENTER", within:GetStatusBarTexture(), "RIGHT", 0, 0)
   Decorate(overlay, size)
-  clip:Hide()
   return { clip = clip, above = above, within = within, overlay = overlay }
 end
 
@@ -341,8 +342,11 @@ local function OpenGate(button, low, high, missing)
     diag.gateRefusals = diag.gateRefusals + 1
     diag.lastRefusal = "gate: " .. tostring(err)
     CloseGate(button)
+    opened[button] = nil
     return false
   end
+  -- Kept at once, so an error later in the update cannot leave it shown.
+  opened[button] = true
   if not gate.clip:IsShown() then
     gate.clip:Show()
     if gate.overlay.pulse then gate.overlay.pulse:Play() end
@@ -616,19 +620,21 @@ local function ResetStatus()
 end
 
 -- The hidden amount the unit is missing, only to pass on to the gates.
+-- Returns it and true, or nothing. Only its type is checked: a hidden value
+-- may not be compared, even with nil.
 local function HiddenMissing(unit)
   local ok, missing = pcall(UnitHealthMissing, unit)
-  if ok and missing ~= nil then return missing end
+  if ok and type(missing) == "number" then return missing, true end
   diag.gateRefusals = diag.gateRefusals + 1
-  diag.lastRefusal = "missing health: " .. (ok and "gave nil" or tostring(missing))
+  diag.lastRefusal = "missing health: " .. (ok and ("gave " .. type(missing)) or tostring(missing))
 end
 
 -- Sets the gates of the ranks on your bars to their bands of missing
 -- health. Returns { [button] = true } for each gate set.
 local function SetGates(heals, unit)
   local set = {}
-  local hidden = HiddenMissing(unit)
-  if hidden == nil then return set end
+  local hidden, got = HiddenMissing(unit)
+  if not got then return set end
   for spell, ranks in pairs(heals) do
     for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks))) do
       for _, button in ipairs(ranks[res.rank]) do
@@ -695,15 +701,14 @@ local function UpdateNow()
     gated = SetGates(heals, hiddenUnit)
   end
 
-  local gatedCount = 0
   for button in pairs(opened) do
-    if not gated[button] then CloseGate(button) end
+    if not gated[button] then
+      CloseGate(button)
+      opened[button] = nil
+    end
   end
-  wipe(opened)
-  for button in pairs(gated) do
-    opened[button] = true
-    gatedCount = gatedCount + 1
-  end
+  local gatedCount = 0
+  for _ in pairs(gated) do gatedCount = gatedCount + 1 end
 
   for button in pairs(lit) do
     if not want[button] then
