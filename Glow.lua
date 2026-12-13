@@ -461,12 +461,16 @@ end
 
 -- The ranks you placed that can be picked: trained, and healing something.
 -- A heal with a heal over time on top (Regrowth) counts its direct heal, a
--- pure heal over time its whole total (ns.CoverAmount).
+-- pure heal over time its whole total (ns.CoverAmount). Channelled heals
+-- (Tranquility) are left out: they heal the whole group for a long cast,
+-- which one unit's missing health says little about.
 local function Candidates(analysis, ranks)
   local list = {}
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
-    if res and res.available and (ns.CoverAmount(res) or 0) > 0 then list[#list + 1] = res end
+    if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0 then
+      list[#list + 1] = res
+    end
   end
   return list
 end
