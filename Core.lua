@@ -342,8 +342,8 @@ end
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
 -- "full". When hidden, also the unit and, if the game shows it, its maximum
 -- health: Forever hides current health even out of combat, but not every
--- maximum, and the glow can still work from those (see Glow.lua). That works
--- for any friendly target, in your group or not: the game evaluates it.
+-- maximum (a party member's is hidden too). The glow still works from
+-- those, with or without the maximum (see Glow.lua): the game evaluates it.
 function ns.HealTarget()
   local ok, unit, missing, reason, maxKnown = pcall(function()
     local unit, exact = HealUnit()

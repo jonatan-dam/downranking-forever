@@ -2,6 +2,10 @@
 
 The newest version comes first. The packager uploads this file as the release notes on CurseForge.
 
+## 1.0.1
+
+- **Glow on bars** now lights when you target a party member, not only for heals on yourself. Forever hides a party member's maximum health from addons as well as their current health, so the glow had nothing to go on. Now the game compares the hidden missing health with each rank itself.
+
 ## 1.0.0
 
 First release.
