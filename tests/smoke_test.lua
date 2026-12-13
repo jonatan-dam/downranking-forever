@@ -1399,9 +1399,6 @@ issecretvalue = nil
 ns.Glow.Request()
 check(gateStates() == "-,-,-" and alphas() == "-,1,-",
   "readable health closes the gates, got " .. gateStates() .. " / " .. alphas())
-issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
-ns.Glow.Invalidate()
-
 -- Your own heal over time already on the unit you would heal is not lit
 -- again. Someone else's, one on another unit, or one the game hides changes
 -- nothing. A druid with Rejuvenation rank 2 on button 1.
@@ -1441,6 +1438,24 @@ do
   check(litButtons() == "", "no target, yours on you: it does not glow, got " .. litButtons())
   world.target, auras.player = true, nil
 
+  -- Where the game hides health, the curves and the gates leave it out too.
+  issecretvalue = function(value) return value == world.health and value ~= world.maxHealth end
+  auras.target = nil
+  ns.Glow.Request()
+  check(alphas() == "1,-,-", "curves: no Rejuvenation on the target, it gets a curve, got " .. alphas())
+  auras.target = { [1058] = { sourceUnit = "player" } }
+  ns.Glow.Request()
+  check(alphas() == "-,-,-", "curves: yours on the target, no curve, got " .. alphas())
+  issecretvalue = function(value) return value == world.health or value == world.maxHealth end
+  auras.target = nil
+  ns.Glow.Request()
+  check(gateStates() == "1,-,-", "gates: no Rejuvenation on the target, its gate is set, got " .. gateStates())
+  auras.target = { [1058] = { sourceUnit = "player" } }
+  ns.Glow.Request()
+  check(gateStates() == "-,-,-", "gates: yours on the target, no gate, got " .. gateStates())
+  issecretvalue, auras.target = nil, nil
+  ns.Glow.Request()
+
   -- Hidden by the game: the aura, its caster, or the whole call.
   auras.target = { [1058] = "a hidden aura" }
   issecretvalue = function(value) return value == "a hidden aura" or value == "a hidden caster" end
@@ -1465,6 +1480,16 @@ do
   world.combat, timers.queue = true, true
   eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
   check(flushTimers() == 1 and litButtons() == "", "in combat your new Rejuvenation stops the glow, got " .. litButtons())
+  -- An enemy targeted: the heal goes to you, so its auras ask for nothing.
+  world.friendly, timers.queue = false, false
+  ns.Glow.Request()
+  timers.queue = true
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
+  check(flushTimers() == 0, "in combat an enemy target's auras ask for nothing")
+  timers.queue = true
+  eventFrame:Fire("OnEvent", "UNIT_AURA", "player")
+  check(flushTimers() == 1, "in combat your own auras do, as the heal goes to you")
+  world.friendly = nil
   world.combat = false
 
   C_UnitAuras, ns.playerClass = nil, realClass
@@ -1480,6 +1505,9 @@ do
   check(flushTimers() == 0, "no heal over time on the bars: a target aura in combat asks for nothing")
   world.combat = false
 end
+
+issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
+ns.Glow.Invalidate()
 
 -- /dr health asks for each value on its own and saves what it found.
 output = {}

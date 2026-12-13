@@ -57,6 +57,7 @@ local lastCounts = { heals = 0, lit = 0, curved = 0, gated = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
 local hotsOnBars = false -- a pure heal over time rank was on your bars at the last update
+local healUnit = nil     -- the unit the last update lit the glow for ("player" or "target")
 -- What the last update decided, and what the game refused since login, for
 -- /dr helper and /dr health.
 local diag = {
@@ -494,7 +495,10 @@ end
 -- Whether your own heal over time of `spell` is on `unit`: "yes", "no", or
 -- why it cannot be told ("hidden", "no API"). Only "yes" changes the glow.
 -- Every rank's ID from the data is asked for; the game may hide any part of
--- the answer, and a hidden value is never compared.
+-- the answer, and a hidden value is never compared. The game gives the
+-- first aura of an ID only: when someone else's of the same rank comes
+-- first, yours is missed and the glow stays, the safe side. So does a
+-- client that answers nil instead of a hidden aura (it then reads "no").
 local function OwnHot(spell, unit)
   local auras = C_UnitAuras
   if type(auras) ~= "table" or type(auras.GetUnitAuraBySpellID) ~= "function" then return "no API" end
@@ -686,7 +690,13 @@ local function GameAlpha(unit, curve)
   return 0
 end
 
+-- Forgets what the last update found about your heals over time.
+local function ForgetHots()
+  hotsOnBars, healUnit, diag.hots = false, nil, "-"
+end
+
 local function ResetStatus()
+  ForgetHots()
   lastReason = nil
   lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = 0, 0, 0, 0
 end
@@ -733,6 +743,7 @@ local function UpdateNow()
     lastReason, diag.mode = "form", "hidden in a form"
     diag.unit, diag.reason, diag.maxHealth = "-", "form", "-"
     lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = count, 0, 0, 0
+    ForgetHots()
     return
   end
 
@@ -743,8 +754,9 @@ local function UpdateNow()
   diag.maxHealth = tostring(maxHealth or "-")
   diag.mode = missing and "direct" or "none"
   -- Your own heals over time already ticking there are not lit again.
+  healUnit = unit or hiddenUnit
   local running
-  running, hotsOnBars = RunningHots(heals, unit or hiddenUnit)
+  running, hotsOnBars = RunningHots(heals, healUnit)
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
   local gated = {} -- buttons whose gate is set to a band
@@ -1023,11 +1035,11 @@ end)
 -- Buffs change spell power often: work the ranks out again at the next
 -- update. In combat health changes bring that update soon; out of combat it
 -- is asked for at once. With a heal over time on your bars, an aura change
--- on you or your target is asked for at once in combat too: yours may have
--- just started or ended there. (Core registers UNIT_AURA for both units.)
+-- on the unit you would heal is asked for at once in combat too: yours may
+-- have just started or ended there. (Core registers UNIT_AURA for both units.)
 ns.OnEvent("UNIT_AURA", function(_, unit)
   if unit ~= "player" and unit ~= "target" then return end
   if unit == "player" then Glow.MarkStale() end
-  if hotsOnBars or not InCombat() then Glow.Request() end
+  if (hotsOnBars and unit == healUnit) or (unit == "player" and not InCombat()) then Glow.Request() end
 end, "player", "target")
 ns.OnEvent("PLAYER_DAMAGE_DONE_MODS", Glow.MarkStale)
