@@ -1,8 +1,10 @@
--- Lights up the action button to press. For each direct heal on your action
--- bars (the default ones, or those of a LibActionButton bar addon such as
--- Bartender4), it lights the cheapest of the ranks you placed there whose
--- direct heal covers what the unit you would heal is missing. When no rank
--- on your bars covers it, it lights the biggest one. This only shows
+-- Lights up the action button to press. For each heal on your action bars
+-- (the default ones, or those of a LibActionButton bar addon such as
+-- Bartender4), it lights the cheapest of the ranks you placed there that
+-- covers what the unit you would heal is missing: with its direct heal, or
+-- for a pure heal over time (Renew, Rejuvenation) with its whole total, as
+-- ns.CoverAmount counts it. When no rank on your bars covers it, it lights
+-- the biggest one. This only shows
 -- information: you still press the button, which is all an addon may do.
 -- On with /dr helper glow or both.
 --
@@ -457,13 +459,18 @@ local function HealsOnBars()
   return found, count
 end
 
--- The ranks you placed that can be picked: trained, with a direct heal.
--- Heals over time are left out: they cover nothing right away.
+-- The ranks you placed that can be picked: trained, and healing something.
+-- A heal with a heal over time on top (Regrowth) counts its direct heal, a
+-- pure heal over time its whole total (ns.CoverAmount). Channelled heals
+-- (Tranquility) are left out: they heal the whole group for a long cast,
+-- which one unit's missing health says little about.
 local function Candidates(analysis, ranks)
   local list = {}
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
-    if res and res.available and res.instantLow then list[#list + 1] = res end
+    if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0 then
+      list[#list + 1] = res
+    end
   end
   return list
 end
@@ -472,14 +479,14 @@ local function Cheaper(a, b)
   return a.mana < b.mana or (a.mana == b.mana and a.rank.rank < b.rank.rank)
 end
 
--- The bigger direct heal; of two the same, the cheaper.
+-- The bigger heal; of two the same, the cheaper.
 local function Bigger(a, b)
   local coverA, coverB = ns.CoverAmount(a), ns.CoverAmount(b)
   return coverA > coverB or (coverA == coverB and Cheaper(a, b))
 end
 
--- Of the ranks you placed, the cheapest whose direct heal covers `missing`,
--- else the one with the biggest direct heal.
+-- Of the ranks you placed, the cheapest that covers `missing`, else the
+-- one that heals the most.
 function Glow.Pick(analysis, ranks, missing)
   local pick, biggest
   for _, res in ipairs(Candidates(analysis, ranks)) do
