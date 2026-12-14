@@ -56,10 +56,13 @@ local pending = false
 local lastCounts = { heals = 0, lit = 0, curved = 0, gated = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
+local hotsOnBars = false -- a pure heal over time rank was on your bars at the last update
+local healUnit = nil     -- the unit the last update lit the glow for ("player" or "target")
 -- What the last update decided, and what the game refused since login, for
 -- /dr helper and /dr health.
 local diag = {
   mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
+  hots = "-", -- for each heal over time on your bars, whether yours runs on the unit
   curveRefusals = 0, alphaRefusals = 0, gateRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
   scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
 }
@@ -463,16 +466,154 @@ end
 -- A heal with a heal over time on top (Regrowth) counts its direct heal, a
 -- pure heal over time its whole total (ns.CoverAmount). Channelled heals
 -- (Tranquility) are left out: they heal the whole group for a long cast,
--- which one unit's missing health says little about.
-local function Candidates(analysis, ranks)
+-- which one unit's missing health says little about. With `hotRunning`
+-- (your own heal over time of this spell ticks on the unit) its pure heal
+-- over time ranks are left out too: casting one again would waste mana.
+local function Candidates(analysis, ranks, hotRunning)
   local list = {}
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
-    if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0 then
+    if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0
+        and not (hotRunning and res.instantLow == nil) then
       list[#list + 1] = res
     end
   end
   return list
+end
+
+-- Whether a rank on your bars is a pure heal over time (Rejuvenation, Renew).
+local function HasPureHot(analysis, ranks)
+  for rank in pairs(ranks) do
+    local res = analysis.results[rank.index]
+    if res and res.available and not rank.channel and res.instantLow == nil and (res.low or 0) > 0 then
+      return true
+    end
+  end
+  return false
+end
+
+-- Your own heals over time the glow remembers, for when the game will not
+-- say (Forever hides most auras from addons in combat):
+-- [spell] = { [unit] = time it ends }. Filled from your casts and from
+-- auras the game did show, with the time they end.
+local remembered = {}
+
+local function Now() return GetTime and GetTime() or 0 end
+
+local function Field(t, key) return t[key] end -- for pcall, without a closure per aura
+
+-- Remembers your heal over time of `spell` on `unit` until `ends`, and asks
+-- for an update just after it ends, so its ranks light again.
+local function RememberHot(spell, unit, ends)
+  local left = ends - Now()
+  if left <= 0 then return end
+  remembered[spell] = remembered[spell] or {}
+  if remembered[spell][unit] == ends then return end -- seen again: its timer is set
+  remembered[spell][unit] = ends
+  if C_Timer and C_Timer.After then C_Timer.After(left + 0.05, Glow.Request) end
+end
+
+local function RememberedHot(spell, unit)
+  local ends = remembered[spell] and remembered[spell][unit]
+  return ends ~= nil and ends > Now()
+end
+
+local function ForgetHot(spell, unit)
+  if remembered[spell] then remembered[spell][unit] = nil end
+end
+
+-- Forgets every heal over time remembered on `unit` ("target" after a target change).
+local function ForgetUnit(unit)
+  for _, units in pairs(remembered) do units[unit] = nil end
+end
+
+-- Whether your own heal over time of `spell` is on `unit`: "yes", "no", or
+-- why it cannot be told ("hidden", "no API"). With "yes", also when it ends,
+-- if the game says. Every rank's ID from the data is asked for; the game may
+-- hide any part of the answer, and a hidden value is never compared. The
+-- game gives the first aura of an ID only: when someone else's of the same
+-- rank comes first, yours is missed. Forever answers nil in combat for most
+-- auras, so there "no" proves nothing (RunningHots).
+local function OwnHot(spell, unit)
+  local auras = C_UnitAuras
+  if type(auras) ~= "table" or type(auras.GetUnitAuraBySpellID) ~= "function" then return "no API" end
+  local answer = "no"
+  for _, rank in ipairs(spell.ranks) do
+    local ok, aura = pcall(auras.GetUnitAuraBySpellID, unit, rank.id)
+    if not ok or not ns.Readable(aura) then
+      answer = "hidden"
+    elseif type(aura) == "table" then
+      local okSource, source = pcall(Field, aura, "sourceUnit")
+      if not okSource or not ns.Readable(source) then
+        answer = "hidden"
+      elseif type(source) == "string" then
+        local mine = source == "player"
+        if not mine then
+          local okSame, same = pcall(UnitIsUnit, source, "player")
+          if not okSame or not ns.Readable(same) then
+            answer = "hidden"
+          else
+            mine = same and true or false
+          end
+        end
+        if mine then
+          local okEnds, ends = pcall(Field, aura, "expirationTime")
+          if okEnds and ns.Readable(ends) and type(ends) == "number" and ends > 0 then
+            return "yes", ends
+          end
+          return "yes"
+        end
+      end
+    end
+  end
+  return answer
+end
+
+-- For each spell on your bars with a pure heal over time rank: whether your
+-- own heal over time of it runs on `unit`. Returns { [spell] = true } for
+-- those running, and whether any spell had such a rank. What the game shows
+-- comes first. Where it cannot tell (in combat, or hidden), the heal over
+-- time is taken as running while one remembered there lasts ("remembered").
+-- Out of combat a plain "no" is believed and forgets what was remembered.
+local function RunningHots(heals, unit)
+  local running, any = {}, false
+  local answers = {}
+  local combat = InCombat()
+  for spell, ranks in pairs(heals) do
+    if HasPureHot(Analysis(spell), ranks) then
+      any = true
+      local answer, ends = "no unit", nil
+      if unit then answer, ends = OwnHot(spell, unit) end
+      if answer == "yes" then
+        if ends then RememberHot(spell, unit, ends) end
+      elseif unit and (answer ~= "no" or combat) and RememberedHot(spell, unit) then
+        answer = "remembered"
+      elseif unit and answer == "no" then
+        ForgetHot(spell, unit)
+      end
+      answers[#answers + 1] = spell.name .. " " .. answer
+      if answer == "yes" or answer == "remembered" then running[spell] = true end
+    end
+  end
+  table.sort(answers)
+  diag.hots = #answers > 0 and table.concat(answers, ", ") or "-"
+  return running, any
+end
+
+-- A rank you cast that is a pure heal over time (every part periodic, not
+-- channelled), or nil.
+local function PureHotRank(spellID)
+  local rank = ns.BySpellID[spellID]
+  if not rank or rank.channel or not rank.duration or not rank.spell then return nil end
+  for _, part in ipairs(rank.parts) do
+    if part.type ~= "periodic" then return nil end
+  end
+  return rank
+end
+
+-- For the tests: forgets every remembered heal over time.
+function Glow.ForgetHotsForTest()
+  remembered = {}
 end
 
 local function Cheaper(a, b)
@@ -486,10 +627,10 @@ local function Bigger(a, b)
 end
 
 -- Of the ranks you placed, the cheapest that covers `missing`, else the
--- one that heals the most.
-function Glow.Pick(analysis, ranks, missing)
+-- one that heals the most. With `hotRunning`, no pure heal over time rank.
+function Glow.Pick(analysis, ranks, missing, hotRunning)
   local pick, biggest
-  for _, res in ipairs(Candidates(analysis, ranks)) do
+  for _, res in ipairs(Candidates(analysis, ranks, hotRunning)) do
     if ns.CoverAmount(res) >= missing and (not pick or Cheaper(res, pick)) then pick = res end
     if not biggest or Bigger(res, biggest) then biggest = res end
   end
@@ -621,7 +762,13 @@ local function GameAlpha(unit, curve)
   return 0
 end
 
+-- Forgets what the last update found about your heals over time.
+local function ForgetHots()
+  hotsOnBars, healUnit, diag.hots = false, nil, "-"
+end
+
 local function ResetStatus()
+  ForgetHots()
   lastReason = nil
   lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = 0, 0, 0, 0
 end
@@ -638,12 +785,12 @@ end
 
 -- Sets the gates of the ranks on your bars to their bands of missing
 -- health. Returns { [button] = true } for each gate set.
-local function SetGates(heals, unit)
+local function SetGates(heals, unit, running)
   local set = {}
   local hidden, got = HiddenMissing(unit)
   if not got then return set end
   for spell, ranks in pairs(heals) do
-    for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks))) do
+    for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks, running[spell]))) do
       for _, button in ipairs(ranks[res.rank]) do
         if OpenGate(button, band[1], band[2], hidden) then set[button] = true end
       end
@@ -668,6 +815,7 @@ local function UpdateNow()
     lastReason, diag.mode = "form", "hidden in a form"
     diag.unit, diag.reason, diag.maxHealth = "-", "form", "-"
     lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = count, 0, 0, 0
+    ForgetHots()
     return
   end
 
@@ -677,12 +825,16 @@ local function UpdateNow()
   diag.reason = tostring(reason or "missing")
   diag.maxHealth = tostring(maxHealth or "-")
   diag.mode = missing and "direct" or "none"
+  -- Your own heals over time already ticking there are not lit again.
+  healUnit = unit or hiddenUnit
+  local running
+  running, hotsOnBars = RunningHots(heals, healUnit)
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
   local gated = {} -- buttons whose gate is set to a band
   if missing then
     for spell, ranks in pairs(heals) do
-      local pick = Glow.Pick(Analysis(spell), ranks, missing)
+      local pick = Glow.Pick(Analysis(spell), ranks, missing, running[spell])
       if pick then
         for _, button in ipairs(ranks[pick.rank]) do want[button], alphas[button] = true, 1 end
       end
@@ -690,7 +842,7 @@ local function UpdateNow()
   elseif reason == "hidden" and hiddenUnit and maxHealth and maxHealth > 0 and CurvesAvailable() then
     diag.mode = "curves"
     for spell, ranks in pairs(heals) do
-      local bands = Glow.Bands(Candidates(Analysis(spell), ranks), maxHealth)
+      local bands = Glow.Bands(Candidates(Analysis(spell), ranks, running[spell]), maxHealth)
       for res, intervals in pairs(bands) do
         local curve = CurveFor(spell, res, intervals, maxHealth)
         if curve then
@@ -705,7 +857,7 @@ local function UpdateNow()
   elseif reason == "hidden" and hiddenUnit and GatesAvailable() then
     -- The maximum is hidden too (a party member): the gates.
     diag.mode = "gates"
-    gated = SetGates(heals, hiddenUnit)
+    gated = SetGates(heals, hiddenUnit, running)
   end
 
   for button in pairs(opened) do
@@ -788,9 +940,9 @@ end
 -- One line on what the glow last decided and what the game refused.
 function Glow.DebugText()
   if not ns.HelperOn("glow") then diag.mode = "off" end
-  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates; since login"
+  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates, your heals over time running: %s; since login"
     .. " %d curve and %d brightness refusals, %d gate refusals, %d buttons without an overlay%s%s"):format(
-    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated,
+    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated, diag.hots,
     diag.curveRefusals, diag.alphaRefusals, diag.gateRefusals, diag.noOverlay,
     diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "",
     diag.lastError and ("; last error: " .. diag.lastError) or "")
@@ -954,10 +1106,34 @@ ns.OnEvent("PLAYER_LEVEL_UP", function()
 end)
 -- Buffs change spell power often: work the ranks out again at the next
 -- update. In combat health changes bring that update soon; out of combat it
--- is asked for at once.
+-- is asked for at once. With a heal over time on your bars, an aura change
+-- on the unit you would heal is asked for at once in combat too: yours may
+-- have just started or ended there. (Core registers UNIT_AURA for both units.)
 ns.OnEvent("UNIT_AURA", function(_, unit)
-  if unit ~= "player" then return end
-  Glow.MarkStale()
-  if not InCombatLockdown() then Glow.Request() end
-end, "player")
+  if unit ~= "player" and unit ~= "target" then return end
+  if unit == "player" then Glow.MarkStale() end
+  if (hotsOnBars and unit == healUnit) or (unit == "player" and not InCombat()) then Glow.Request() end
+end, "player", "target")
 ns.OnEvent("PLAYER_DAMAGE_DONE_MODS", Glow.MarkStale)
+-- Your casts of a heal over time: remembered on the unit the glow was
+-- showing, for the rank's duration, since Forever hides the aura in combat.
+-- A cast on someone else (a mouseover macro, self-cast while a party member
+-- is targeted) is taken for the glow's unit; a heal over time dispelled or
+-- overwritten early stays remembered until its time is up.
+ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
+  if unit ~= "player" or not healUnit or not ns.Readable(spellID) or type(spellID) ~= "number" then return end
+  local rank = PureHotRank(spellID)
+  if not rank then return end
+  -- The unit now, not the last update's: a target picked just before an
+  -- instant cast has not reached an update yet.
+  local okUnit, unit, _, _, hiddenUnit = pcall(ns.HealTarget)
+  unit = okUnit and (unit or hiddenUnit) or nil
+  if not unit then return end
+  RememberHot(rank.spell, unit, Now() + rank.duration)
+  Glow.Request()
+end, "player")
+-- What was remembered on your old target is not on the new one.
+ns.OnEvent("PLAYER_TARGET_CHANGED", function()
+  ForgetUnit("target")
+  Glow.Request() -- again, in case the update asked for above ran first
+end)

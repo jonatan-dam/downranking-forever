@@ -824,8 +824,10 @@ local function CoreHandle(event, ...)
     SafeRegister("PLAYER_LEVEL_UP")
     SafeRegister("PLAYER_EQUIPMENT_CHANGED")
     SafeRegister("SPELL_DATA_LOAD_RESULT")
-    -- Spell power and talents also change with buffs and talent points.
-    SafeRegisterUnit("UNIT_AURA", "player")
+    -- Spell power and talents also change with buffs and talent points. The
+    -- glow also watches your heals over time on your target. Registering
+    -- again replaces the units, so this names every unit a file asks for.
+    SafeRegisterUnit("UNIT_AURA", "player", "target")
     SafeRegister("PLAYER_DAMAGE_DONE_MODS")
     SafeRegister("CHARACTER_POINTS_CHANGED")
     ns.RefreshKnown()

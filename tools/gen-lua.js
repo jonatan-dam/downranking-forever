@@ -54,7 +54,8 @@ lines.push("-- Source: the WoW Forever client's spell tables (DB2), via tools/ex
 lines.push(`-- WoW Forever client build ${data.builds.forever}`);
 lines.push('--');
 lines.push('-- rank fields: rank, id (spell ID), level (learned at), maxLevel (base stops growing),');
-lines.push('--   mana, cast (seconds; 0 = instant), channel');
+lines.push('--   mana, cast (seconds; 0 = instant), channel, duration (seconds a periodic');
+lines.push('--   effect runs, when not channelled)');
 lines.push('-- part fields: type (direct|periodic|absorb), base (average at learn level; per tick');
 lines.push('--   for periodic), variance (min-max spread / base), perLevel, coef (per tick for');
 lines.push('--   periodic), ticks, chain (targets), jump (multiplier per jump)');
@@ -96,6 +97,7 @@ for (const cls of Object.keys(data.classes)) {
         `mana = ${num(r.mana)}`, `cast = ${num(r.cast / 1000)}`,
       ];
       if (r.channel) f.push('channel = true');
+      if (r.duration) f.push(`duration = ${num(r.duration / 1000)}`);
       f.push(`parts = { ${r.parts.map(part).join(', ')} }`);
       lines.push(`      { ${f.join(', ')} },`);
       rankCount++;
