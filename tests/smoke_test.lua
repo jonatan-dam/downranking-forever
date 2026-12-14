@@ -1492,6 +1492,63 @@ do
   world.friendly = nil
   world.combat = false
 
+  -- Forever answers nil for most auras in combat. Your own casts are
+  -- remembered on the glow's unit for the rank's duration instead.
+  auras.target = nil
+  ns.Glow.Request()
+  check(litButtons() == "1", "before the cast: it glows, got " .. litButtons())
+  world.combat = true
+  clock.now = 200
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 5185) -- Healing Touch
+  check(litButtons() == "1", "a heal that is not over time is not remembered, got " .. litButtons())
+  issecretvalue = function(value) return value == 1058 end
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-2", 1058)
+  issecretvalue = nil
+  check(litButtons() == "1", "a hidden spell ID is not remembered, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-3", 1058)
+  check(litButtons() == "1", "someone else's cast is not remembered, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-4", 1058)
+  check(litButtons() == "" and ns.Glow.DebugText():find("Rejuvenation remembered"),
+    "in combat your cast is remembered: it does not glow, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  clock.now = 211
+  ns.Glow.Request()
+  check(litButtons() == "", "11 seconds on, Rejuvenation (12 s) still runs, got " .. litButtons())
+  clock.now = 212.5
+  ns.Glow.Request()
+  check(litButtons() == "1", "after 12 seconds it glows again, got " .. litButtons())
+  -- A new target does not carry what was cast on the old one.
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 1058)
+  check(litButtons() == "", "cast again: it does not glow, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "1", "a new target: it glows, got " .. litButtons())
+  -- Out of combat the game's plain "no" is believed.
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-6", 1058)
+  world.combat = false
+  ns.Glow.Request()
+  check(litButtons() == "1", "out of combat the game's no forgets the cast, got " .. litButtons())
+  -- An aura seen before the fight, with its end, lasts into it.
+  auras.target = { [1058] = { sourceUnit = "player", expirationTime = 220 } }
+  ns.Glow.Request()
+  check(litButtons() == "", "yours seen out of combat: it does not glow, got " .. litButtons())
+  auras.target, world.combat = nil, true
+  ns.Glow.Request()
+  check(litButtons() == "" and ns.Glow.DebugText():find("Rejuvenation remembered"),
+    "in the fight it is remembered until it ends, got " .. litButtons())
+  clock.now = 220.5
+  ns.Glow.Request()
+  check(litButtons() == "1", "after it ends it glows again, got " .. litButtons())
+  -- A hidden end is not remembered, and nothing is without a heal unit.
+  world.combat = false
+  auras.target = { [1058] = { sourceUnit = "player", expirationTime = "a hidden end" } }
+  issecretvalue = function(value) return value == "a hidden end" end
+  ns.Glow.Request()
+  auras.target, world.combat = nil, true
+  ns.Glow.Request()
+  issecretvalue = nil
+  check(litButtons() == "1", "a hidden end is not remembered, got " .. litButtons())
+  world.combat = false
+  ns.Glow.ForgetHotsForTest()
+
   C_UnitAuras, ns.playerClass = nil, realClass
   knownIDs[774], knownIDs[1058] = nil, nil
   ns.RefreshKnown()
