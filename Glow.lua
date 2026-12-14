@@ -1124,7 +1124,12 @@ ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
   if unit ~= "player" or not healUnit or not ns.Readable(spellID) or type(spellID) ~= "number" then return end
   local rank = PureHotRank(spellID)
   if not rank then return end
-  RememberHot(rank.spell, healUnit, Now() + rank.duration)
+  -- The unit now, not the last update's: a target picked just before an
+  -- instant cast has not reached an update yet.
+  local okUnit, unit, _, _, hiddenUnit = pcall(ns.HealTarget)
+  unit = okUnit and (unit or hiddenUnit) or nil
+  if not unit then return end
+  RememberHot(rank.spell, unit, Now() + rank.duration)
   Glow.Request()
 end, "player")
 -- What was remembered on your old target is not on the new one.

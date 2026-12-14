@@ -1537,7 +1537,28 @@ do
   clock.now = 220.5
   ns.Glow.Request()
   check(litButtons() == "1", "after it ends it glows again, got " .. litButtons())
-  -- A hidden end is not remembered, and nothing is without a heal unit.
+  -- A cast right after a target change, before any update, goes to the new
+  -- target; what is remembered on you lasts through target changes.
+  world.combat = true
+  world.target = false
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-7", 1058)
+  check(litButtons() == "", "no target: your cast on you stops the glow, got " .. litButtons())
+  world.target, timers.queue = true, true
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-8", 1058)
+  flushTimers()
+  check(litButtons() == "", "a cast before the update counts on the new target, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "1", "a new target again: it glows, got " .. litButtons())
+  world.target = false
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "", "back to you: yours there is still remembered, got " .. litButtons())
+  world.target = true
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  ns.Glow.ForgetHotsForTest()
+  ns.Glow.Request()
+  -- A hidden end is not remembered.
   world.combat = false
   auras.target = { [1058] = { sourceUnit = "player", expirationTime = "a hidden end" } }
   issecretvalue = function(value) return value == "a hidden end" end
