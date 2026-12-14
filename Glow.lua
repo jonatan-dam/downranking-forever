@@ -499,6 +499,8 @@ end
 -- first aura of an ID only: when someone else's of the same rank comes
 -- first, yours is missed and the glow stays, the safe side. So does a
 -- client that answers nil instead of a hidden aura (it then reads "no").
+local function Field(t, key) return t[key] end -- for pcall, without a closure per aura
+
 local function OwnHot(spell, unit)
   local auras = C_UnitAuras
   if type(auras) ~= "table" or type(auras.GetUnitAuraBySpellID) ~= "function" then return "no API" end
@@ -508,7 +510,7 @@ local function OwnHot(spell, unit)
     if not ok or not ns.Readable(aura) then
       answer = "hidden"
     elseif type(aura) == "table" then
-      local okSource, source = pcall(function() return aura.sourceUnit end)
+      local okSource, source = pcall(Field, aura, "sourceUnit")
       if not okSource or not ns.Readable(source) then
         answer = "hidden"
       elseif type(source) == "string" then
