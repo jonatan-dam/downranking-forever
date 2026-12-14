@@ -151,6 +151,8 @@ function rank(id, index) {
   if (num(mi.Attributes_1) & CHANNELED) {
     r.channel = true;
     r.cast = duration; // a channel lasts its duration
+  } else if (duration > 0 && r.parts.some((p) => p.type === 'periodic')) {
+    r.duration = duration; // how long a heal or damage over time runs
   }
   return { r, school: SCHOOLS[num(mi.SchoolMask)] };
 }
