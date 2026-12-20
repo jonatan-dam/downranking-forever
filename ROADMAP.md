@@ -9,7 +9,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | # | Item | Branch | Status |
 | --- | --- | --- | --- |
 | 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
-| 2 | Group heals in the glow | `fix/glow-group-heals` | planned |
+| 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
 | 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | planned |
 | 4 | A minimum before glowing | `feature/glow-minimum` | planned |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
@@ -23,7 +23,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 
 ### 2. Group heals in the glow
 
-Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing health, as if they were single-target heals. Leave them out of that choice, or judge them by how many in the group are hurt, if the game allows it.
+Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing health, as if they were single-target heals. Now they glow when enough of your group are each missing what the heal does for them (`/dr group`). The game decides from the hidden health, through gates (`Gates.lua`).
 
 ### 3. Heals over time still glow in combat while yours ticks
 

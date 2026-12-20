@@ -2,6 +2,7 @@
 -- Source: the WoW Forever client's spell tables (DB2), via tools/extract-db2.js
 -- WoW Forever client build 1.60.1.71542
 --
+-- spell fields: kind (heal|absorb|damage), group (true: heals several people at once)
 -- rank fields: rank, id (spell ID), level (learned at), maxLevel (base stops growing),
 --   mana, cast (seconds; 0 = instant), channel, duration (seconds a periodic
 --   effect runs, when not channelled)
@@ -54,7 +55,7 @@ ns.Spells.PRIEST = {
       { rank = 7, id = 10917, level = 56, maxLevel = 61, mana = 380, cast = 1.5, parts = { { type = "direct", base = 825, variance = 0.165, perLevel = 4.2, coef = 0.429 } } },
     },
   },
-  { key = "prayer-of-healing", name = "Prayer of Healing", kind = "heal", school = "Holy", tab = "Holy", icon = "spell_holy_prayerofhealing02",
+  { key = "prayer-of-healing", name = "Prayer of Healing", kind = "heal", school = "Holy", tab = "Holy", icon = "spell_holy_prayerofhealing02", group = true,
     ranks = {
       { rank = 1, id = 596, level = 30, maxLevel = 39, mana = 410, cast = 3, parts = { { type = "direct", base = 178, variance = 0.0643, perLevel = 0.8, coef = 0.286 } } },
       { rank = 2, id = 996, level = 40, maxLevel = 49, mana = 560, cast = 3, parts = { { type = "direct", base = 265, variance = 0.0611, perLevel = 1, coef = 0.286 } } },
@@ -239,7 +240,7 @@ ns.Spells.DRUID = {
       { rank = 9, id = 9858, level = 60, maxLevel = 65, mana = 525, cast = 2, duration = 21, parts = { { type = "direct", base = 1021, variance = 0.1093, perLevel = 6.8, coef = 0.286 }, { type = "periodic", base = 142, coef = 0.071, ticks = 7 } } },
     },
   },
-  { key = "tranquility", name = "Tranquility", kind = "heal", school = "Nature", tab = "Restoration", icon = "spell_nature_tranquility",
+  { key = "tranquility", name = "Tranquility", kind = "heal", school = "Nature", tab = "Restoration", icon = "spell_nature_tranquility", group = true,
     ranks = {
       { rank = 1, id = 740, level = 30, maxLevel = 36, mana = 375, cast = 10, channel = true, parts = { { type = "periodic", base = 87, perLevel = 0.6, coef = 0.067, ticks = 5 } } },
       { rank = 2, id = 8918, level = 40, maxLevel = 46, mana = 505, cast = 10, channel = true, parts = { { type = "periodic", base = 129, perLevel = 0.7, coef = 0.067, ticks = 5 } } },
@@ -247,7 +248,7 @@ ns.Spells.DRUID = {
       { rank = 4, id = 9863, level = 60, maxLevel = 66, mana = 925, cast = 10, channel = true, parts = { { type = "periodic", base = 285, perLevel = 1, coef = 0.067, ticks = 5 } } },
     },
   },
-  { key = "wild-growth", name = "Wild Growth", kind = "heal", school = "Nature", tab = "Restoration", icon = "ability_druid_flourish",
+  { key = "wild-growth", name = "Wild Growth", kind = "heal", school = "Nature", tab = "Restoration", icon = "ability_druid_flourish", group = true,
     ranks = {
       { rank = 1, id = 408120, level = 40, maxLevel = 48, mana = 550, cast = 3, duration = 7, parts = { { type = "periodic", base = 40, perLevel = 1, coef = 0.066, ticks = 7 } } },
       { rank = 2, id = 1238214, level = 50, maxLevel = 58, mana = 755, cast = 3, duration = 7, parts = { { type = "periodic", base = 60, perLevel = 1.3, coef = 0.066, ticks = 7 } } },
@@ -386,7 +387,7 @@ ns.Spells.SHAMAN = {
       { rank = 6, id = 10468, level = 60, maxLevel = 65, mana = 380, cast = 1.5, parts = { { type = "direct", base = 820, variance = 0.1091, perLevel = 4.2, coef = 0.429 } } },
     },
   },
-  { key = "chain-heal", name = "Chain Heal", kind = "heal", school = "Nature", tab = "Restoration", icon = "spell_nature_healingwavegreater",
+  { key = "chain-heal", name = "Chain Heal", kind = "heal", school = "Nature", tab = "Restoration", icon = "spell_nature_healingwavegreater", group = true,
     ranks = {
       { rank = 1, id = 1064, level = 40, maxLevel = 45, mana = 260, cast = 2.5, parts = { { type = "direct", base = 251, variance = 0.1395, perLevel = 2.5, coef = 0.714, chain = 3, jump = 0.5 } } },
       { rank = 2, id = 10622, level = 46, maxLevel = 51, mana = 315, cast = 2.5, parts = { { type = "direct", base = 335, variance = 0.1379, perLevel = 2.8, coef = 0.714, chain = 3, jump = 0.5 } } },

@@ -23,6 +23,7 @@ The game does not let an addon choose what you cast: casting must come from your
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. That needs the unit's maximum health, which the game shows only for you.
   - For a party member the game hides the maximum health too. There each button gets two hidden status bars that the game fills from the missing health, and the glow shows only when the fills say it is that rank's turn. Again the addon never sees the number.
   - Each heal on your bars gets its own glow, so a Rejuvenation and a Healing Touch rank may pulse at once. Regrowth counts only its direct heal, as in the tooltip. Channelled heals such as Tranquility do not glow.
+  - Group heals (Wild Growth, Prayer of Healing, Chain Heal) go by your group, not by one person. One glows when at least three of you and your party are each missing what it heals them for, so none of it is wasted. With several ranks on your bars, the biggest that does so glows. In a raid that is your own group. People who are dead or out of range do not count, and alone they never glow. `/dr group 2` to `5` changes how many must be hurt. While your own Wild Growth runs, it does not glow again.
   - While your own Rejuvenation or Renew (any rank) ticks on the one you would heal, its ranks do not pulse until it ends, so you do not cast it over itself. Someone else's does not count, and Regrowth still pulses. This works out of combat. In combat Forever hides the aura from addons; the addon then tries to go by your own casts, but in game it does not work yet, so in combat those ranks may still pulse while yours ticks. `/dr health` says what the glow could see ("remembered" when it went by your cast).
   - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
@@ -69,6 +70,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
 | `/dr forms` / `/dr forms on` / `off` | toggle whether the glow shows while you are shapeshifted (off at first) |
+| `/dr group <2-5>` | how many of your group must be hurt before a group heal glows (3 at first) |
 | `/dr macro <spell>` | make a modifier macro for that spell and keep it up to date |
 | `/dr macro list` / `/dr macro remove <spell>` | list the macros kept up to date, or delete one |
 | `/dr health` | show which health values the game lets addons read right now; the last 10 checks are saved for the developers |
@@ -121,6 +123,7 @@ Live.lua                     reads amounts, mana and cast times from the game
 Core.lua                     settings, spellbook, spell power, bar check, commands
 Tooltip.lua                  the tooltip block
 UI.lua                       the /dr window
+Gates.lua                    glows the game shows itself from health it hides
 Glow.lua                     lights up the action button holding the rank to cast
 Macros.lua                   modifier macros kept up to date (DR <spell>)
 Probe.lua                    /dr probe

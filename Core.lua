@@ -9,6 +9,7 @@ local DEFAULTS = {
   rankMode = "known", -- "known": ranks in your spellbook, "level": every rank up to your level
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
+  glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
 
@@ -29,7 +30,7 @@ end
 -- The helpers' files load only after a full client restart: a /reload after
 -- an update can leave them missing.
 function ns.HelpersLoaded()
-  return ns.Glow ~= nil and ns.Macros ~= nil
+  return ns.Gates ~= nil and ns.Glow ~= nil and ns.Macros ~= nil
 end
 
 -- Brings the glow and the macros up to date after a change in settings.
@@ -43,6 +44,13 @@ function ns.SetGlowInForms(on)
   ns.db.glowInForms = on and true or false
   if ns.Glow then ns.Glow.Request() end
   ns.RequestRefresh()
+end
+
+-- How many of your group must be hurt before a group heal glows.
+ns.GROUP_MIN, ns.GROUP_MAX = 2, 5
+function ns.SetGlowGroup(count)
+  ns.db.glowGroup = math.max(ns.GROUP_MIN, math.min(ns.GROUP_MAX, math.floor(count)))
+  if ns.Glow then ns.Glow.Request() end
 end
 
 function ns.SetHelper(mode)
@@ -366,6 +374,39 @@ function ns.HealTarget()
   return nil, nil, reason or "full"
 end
 
+-- How much health a unit is missing, or nil when the game does not say.
+function ns.UnitMissing(unit)
+  local ok, missing = pcall(function()
+    local health, maxHealth = KnownNumber(UnitHealth(unit)), KnownNumber(UnitHealthMax(unit))
+    return health and maxHealth and maxHealth - health
+  end)
+  return ok and missing or nil
+end
+
+-- A yes/no answer about a unit: true or false, or nil when the game hides it,
+-- refuses, or cannot tell.
+local function Answer(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, value = pcall(fn, ...)
+  if not ok or not ns.Readable(value) or value == nil then return nil end
+  return value ~= false and value ~= 0
+end
+
+-- The people a group heal can land on: you and your party, living and not
+-- known to be out of its range. In a raid the party units are your own group.
+local GROUP_UNITS = { "player", "party1", "party2", "party3", "party4" }
+function ns.GroupPeople(spell)
+  local people = {}
+  local name = ns.GetSpellName(spell)
+  for _, unit in ipairs(GROUP_UNITS) do
+    if (unit == "player" or Answer(UnitExists, unit)) and not Answer(UnitIsDeadOrGhost, unit)
+        and (unit == "player" or Answer(C_Spell and C_Spell.IsSpellInRange, name, unit) ~= false) then
+      people[#people + 1] = unit
+    end
+  end
+  return people
+end
+
 ---------------------------------------------------------------------------
 -- /dr health: what the game tells addons about health
 ---------------------------------------------------------------------------
@@ -606,6 +647,8 @@ local function PrintHelp()
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
       .. OnOff(ns.db.glowInForms) .. ")",
+    "/dr group <2-5> - how many of your group must be hurt before a group heal such as Prayer of Healing glows (now "
+      .. ns.db.glowGroup .. ")",
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
     "/dr numbers game||data - amounts from the game's own tooltips, or estimated from the addon's data (now "
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
@@ -657,6 +700,14 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
     if toggle.set then toggle.set(value) else ns.db[toggle.key] = value end
     ns.Print(toggle.name .. " " .. OnOff(ns.db[toggle.key]))
+  elseif cmd == "group" then
+    local count = tonumber(arg)
+    if not count or count < ns.GROUP_MIN or count > ns.GROUP_MAX then
+      ns.Print(("usage: /dr group <%d-%d> (now %d)"):format(ns.GROUP_MIN, ns.GROUP_MAX, ns.db.glowGroup))
+      return
+    end
+    ns.SetGlowGroup(count)
+    ns.Print(("group heals glow when %d of your group are hurt"):format(ns.db.glowGroup))
   elseif cmd == "mode" then
     if arg ~= "known" and arg ~= "level" then
       ns.Print("usage: /dr mode known||level (now " .. ns.db.rankMode .. ")")
@@ -745,6 +796,9 @@ local function LoadSettings()
     if mode.key == db.helper then helperOk = true end
   end
   if not helperOk then db.helper = DEFAULTS.helper end
+  if not (db.glowGroup >= ns.GROUP_MIN and db.glowGroup <= ns.GROUP_MAX and db.glowGroup % 1 == 0) then
+    db.glowGroup = DEFAULTS.glowGroup
+  end
   local pos = db.position
   if pos ~= nil and not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
       and type(pos[3]) == "number" and type(pos[4]) == "number") then

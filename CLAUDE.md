@@ -47,10 +47,11 @@ npm run gen
 
 ## Layout
 
-- The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Glow.lua`, `Macros.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
+- The repository root is the addon folder. TOC load order: `Data.lua`, `Engine.lua`, `Core.lua`, `Live.lua`, `Tooltip.lua`, `UI.lua`, `Gates.lua`, `Glow.lua`, `Macros.lua`, `Probe.lua`. A new Lua file needs a TOC line, and the game only sees it after a full client restart.
 - Files after `Core.lua` react to events through `ns.OnEvent(event, handler[, unit, unit])`, not frames of their own.
   - Core's own handling runs first, and every handler runs under `pcall`: an error is reported once and does not stop the others.
   - The first call for an event decides its units, so unit handlers check the unit they get.
+- `Gates.lua` builds the frames that let the game compare hidden health with a rank's heal; `Glow.lua` decides the numbers they compare with. The smoke test works out where the game would put them.
 - `Glow.lua` lights the action button holding the rank to cast; `Macros.lua` keeps `DR <spell>` macros up to date. The game does not let addons choose what to cast, so these only inform or prepare: never call cast functions.
 - `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
 - `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.

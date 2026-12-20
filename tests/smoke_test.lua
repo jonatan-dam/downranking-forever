@@ -82,10 +82,13 @@ function Mock:HasFocus() return false end
 function Mock:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
 local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
   BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
-function Mock:SetPoint(point, relativeTo, relativePoint)
+function Mock:SetPoint(point, relativeTo, relativePoint, offsetX)
   assert(ANCHORS[point], "SetPoint: unknown anchor " .. tostring(point))
   if type(relativePoint) == "string" then assert(ANCHORS[relativePoint], "SetPoint: unknown anchor " .. relativePoint) end
+  self.anchor = { point = point, to = relativeTo, x = offsetX or 0 }
 end
+function Mock:SetSize(width, height) self.width, self.height = width, height end
+function Mock:GetWidth() return self.width end
 -- StatusBar: the range and value are kept, so tests can work out the fill.
 function Mock:SetMinMaxValues(low, high)
   assert(type(low) == "number" and type(high) == "number" and high > low, "SetMinMaxValues needs a range")
@@ -184,7 +187,11 @@ local world = { combat = false, target = true, health = 740, maxHealth = 1000, s
 function InCombatLockdown() return world.combat end
 function GetShapeshiftForm() return world.form or 0 end
 function IsShiftKeyDown() return true end
-function UnitExists(unit) return unit == "target" and world.target end
+-- world.party: { [unit] = health } of you and your party, for the group heals.
+function UnitExists(unit)
+  if world.party and unit ~= "target" then return world.party[unit] ~= nil end
+  return unit == "target" and world.target
+end
 function UnitCanAssist() return world.friendly ~= false end
 function UnitIsDeadOrGhost() return false end
 function UnitIsFriend() return true end
@@ -193,7 +200,7 @@ function UnitIsUnit(a, b)
 end
 function UnitInParty() return world.inGroup ~= false end
 function UnitInRaid() return nil end
-function UnitHealth() return world.health end
+function UnitHealth(unit) return world.party and world.party[unit] or world.health end
 function UnitHealthMax() return world.maxHealth end
 function GetCVarBool(name)
   if name == "autoSelfCast" then return world.selfCast end
@@ -274,6 +281,24 @@ C_Timer = {
     if timers.queue then timers[#timers + 1] = fn else fn() end
   end,
 }
+-- Tickers are kept, and a test fires them by hand.
+local tickers = {}
+C_Timer.NewTicker = function(seconds, fn)
+  assert(seconds >= 0.1, "a ticker that is not too fast")
+  local ticker = { fn = fn, Cancel = function(self) self.cancelled = true end }
+  tickers[#tickers + 1] = ticker
+  return ticker
+end
+local function tick()
+  local ran = 0
+  for _, ticker in ipairs(tickers) do
+    if not ticker.cancelled then
+      ran = ran + 1
+      ticker.fn()
+    end
+  end
+  return ran
+end
 local function flushTimers()
   timers.queue = false
   local pending = {}
@@ -372,10 +397,10 @@ if io and io.lines then
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
-  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Glow.lua", "Macros.lua",
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Gates.lua", "Glow.lua", "Macros.lua",
     "Probe.lua" }
 end
-assert(#files == 9, "expected 9 files in the toc")
+assert(#files == 10, "expected 10 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -1586,6 +1611,141 @@ end
 
 issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
 ns.Glow.Invalidate()
+
+-- A group heal glows by how many of your group are hurt, not by one person.
+do
+  local realClass, realSpell = ns.playerClass, C_Spell.IsSpellInRange
+  local savedActions = { actions[1], actions[2], actions[3] }
+  local wg = { spellRank("DRUID", "wild-growth", 1), spellRank("DRUID", "wild-growth", 2) }
+  ns.playerClass, level = "DRUID", 60
+  knownIDs[wg[1].id], knownIDs[wg[2].id] = true, true
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = { "spell", wg[1].id }, { "spell", wg[2].id }, nil
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- rescans the bars
+  local analysis = ns.AnalyzeForPlayer(wg[1].spell)
+  local small = math.ceil(ns.Glow.PerPerson(analysis.results[1]))
+  local big = math.ceil(ns.Glow.PerPerson(analysis.results[2]))
+  check(wg[1].spell.group and small > 100 and big > small, "Wild Growth is a group heal with two sizes")
+
+  world.maxHealth = 3000
+  local function party(...) -- how much each of you is missing, you first
+    world.party = {}
+    for i, missing in ipairs({ ... }) do world.party[i == 1 and "player" or "party" .. (i - 1)] = 3000 - missing end
+    ns.Glow.Invalidate()
+  end
+  world.health = 100 -- your target is nearly dead, which is not what decides
+  ns.Glow.Invalidate()
+  check(litButtons() == "", "alone, a group heal never glows, got " .. litButtons())
+  party(2000, 0, 0, 0, 0)
+  check(litButtons() == "", "one hurt of five: no group heal, got " .. litButtons())
+  party(small, small, small, 0, 0)
+  check(litButtons() == "1", "three hurt enough for the small rank, got " .. litButtons())
+  party(small, small, small - 1, 0, 0)
+  check(litButtons() == "", "the third would waste some of it, got " .. litButtons())
+  party(big, big, small, big, 0)
+  check(litButtons() == "2", "three hurt enough for the big rank, got " .. litButtons())
+  party(big, big, small, 0, 0)
+  check(litButtons() == "1", "only two hurt that much: the small rank, got " .. litButtons())
+
+  -- The dead and those out of range do not count.
+  local realDeadCheck = UnitIsDeadOrGhost
+  UnitIsDeadOrGhost = function(unit) return unit == "party1" end
+  ns.Glow.Request()
+  check(litButtons() == "", "a dead member does not count, got " .. litButtons())
+  UnitIsDeadOrGhost = realDeadCheck
+  C_Spell.IsSpellInRange = function(_, unit) return unit ~= "party2" end
+  ns.Glow.Request()
+  check(litButtons() == "", "one out of range does not count, got " .. litButtons())
+  C_Spell.IsSpellInRange = function() return nil end
+  ns.Glow.Request()
+  check(litButtons() == "1", "an unknown range counts, got " .. litButtons())
+  C_Spell.IsSpellInRange = realSpell
+
+  SlashCmdList.DOWNRANKFOREVER("group 2")
+  check(ns.db.glowGroup == 2 and litButtons() == "2", "/dr group 2: two are hurt for the big rank, got " .. litButtons())
+  output = {}
+  for _, bad in ipairs({ "", "1", "6", "x" }) do SlashCmdList.DOWNRANKFOREVER("group " .. bad) end
+  check(ns.db.glowGroup == 2 and logged("usage: /dr group <2%-5>"), "a bad number changes nothing")
+  SlashCmdList.DOWNRANKFOREVER("group 3")
+
+  -- The game sends no health events for the party: the glow asks by itself.
+  world.party.party2 = 3000
+  check(litButtons() == "1", "nothing changed yet")
+  check(tick() == 1 and litButtons() == "", "a ticker follows the party's health, got " .. litButtons())
+
+  -- With all health hidden the gates decide. Here the test works out where
+  -- the game would put the windows, and whether each covers the button.
+  function UnitHealthMissing(unit) return world.maxHealth - UnitHealth(unit) end
+  issecretvalue = function(value) return type(value) == "number" and value > 900 and value <= 3000 end -- every health
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  local function covers(window, bars, gate)
+    local full = 0
+    for _, bar in ipairs(bars) do
+      local fill = BarFill(bar)
+      check(fill == 0 or fill == 1, "a bar is full or empty")
+      full = full + fill
+    end
+    check(window.anchor.to == bars[5].barTexture and window.anchor.point == "LEFT", "a window hangs from its chain")
+    local left = full * gate.reach + window.anchor.x
+    local right = left + window.width
+    local all, none = left <= -gate.size and right >= gate.size, right <= -gate.size or left >= gate.size
+    check(all or none, ("a window covers all of the glow or nothing, got %s to %s"):format(left, right))
+    return all
+  end
+  local function groupGates()
+    local out = {}
+    for i = 1, 2 do
+      local gate, kind = ns.Glow.TestGate(barButtons[i])
+      out[i] = not gate and "-" or kind ~= "group" and "?"
+        or (covers(gate.enough, gate.hurt, gate) and covers(gate.fewer, gate.worse, gate)) and "1" or "0"
+    end
+    return table.concat(out, ",")
+  end
+  local s, b = small, big
+  for _, count in ipairs({ 2, 3, 4, 5 }) do
+    SlashCmdList.DOWNRANKFOREVER("group " .. count)
+    for _, amounts in ipairs({ { 0, 0, 0, 0, 0 }, { s, s, 0, 0, 0 }, { s, s, s, 0, 0 }, { b, b, s, 0, 0 }, { b, b, b, 0, 0 },
+      { s - 1, s, s, s, 0 }, { b, s, b, s, b }, { s, s, s, s, s }, { b, b, b, b, b }, { 0, b, b - 1, b, b } }) do
+      party(amounts[1], amounts[2], amounts[3], amounts[4], amounts[5])
+      local hurt, worse = 0, 0
+      for _, missing in ipairs(amounts) do
+        if missing >= s then hurt = hurt + 1 end
+        if missing >= b then worse = worse + 1 end
+      end
+      local expected = (hurt >= count and worse < count and "1" or "0") .. "," .. (worse >= count and "1" or "0")
+      check(groupGates() == expected, ("%d needed, missing %s: expected %s, got %s"):format(
+        count, table.concat(amounts, " "), expected, groupGates()))
+    end
+  end
+  SlashCmdList.DOWNRANKFOREVER("group 3")
+  party(b, b)
+  check(groupGates() == "-,-", "a group of two never has three hurt, got " .. groupGates())
+  party(s, s, s)
+  check(groupGates() == "1,0", "a group of three, got " .. groupGates())
+  check(ns.Glow.DebugText():find("group heals: Wild Growth 3 of 3 needed"), "the record says so, got " .. ns.Glow.DebugText())
+
+  -- Just cast: not lit again while it runs.
+  clock.now = 500
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", wg[1].id)
+  check(groupGates() == "-,-", "your Wild Growth runs: it does not glow, got " .. groupGates())
+  clock.now = 507.5
+  ns.Glow.Request()
+  check(groupGates() == "1,0", "it ended: it glows again, got " .. groupGates())
+
+  -- Chain Heal: three targets at most, judged by what it heals on average.
+  local chain = ns.EvaluateRank(spellRank("SHAMAN", "chain-heal", 1), 60, 0)
+  check(math.abs(ns.Glow.PerPerson(chain) - chain.first * 1.75 / 3) < 0.01, "Chain Heal counts its average target")
+
+  issecretvalue, UnitHealthMissing, world.party = nil, nil, nil
+  world.health, world.maxHealth, ns.playerClass, level = 740, 1000, realClass, 30
+  knownIDs[wg[1].id], knownIDs[wg[2].id] = nil, nil
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = savedActions[1], savedActions[2], savedActions[3]
+  ns.Glow.ForgetHotsForTest()
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  ns.Glow.Invalidate()
+  check(litButtons() == "2" and tick() == 0, "the shaman's bars glow again, without a ticker, got " .. litButtons())
+end
 
 -- /dr health asks for each value on its own and saves what it found.
 output = {}

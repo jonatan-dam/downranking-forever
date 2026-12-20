@@ -468,6 +468,7 @@
     "tab": "Holy",
     "icon": "spell_holy_prayerofhealing02",
     "kind": "heal",
+    "group": true,
     "school": "Holy",
     "ranks": [
      {
@@ -2791,6 +2792,7 @@
     "tab": "Restoration",
     "icon": "spell_nature_tranquility",
     "kind": "heal",
+    "group": true,
     "school": "Nature",
     "ranks": [
      {
@@ -2877,6 +2879,7 @@
     "tab": "Restoration",
     "icon": "ability_druid_flourish",
     "kind": "heal",
+    "group": true,
     "school": "Nature",
     "ranks": [
      {
@@ -4474,6 +4477,7 @@
     "tab": "Restoration",
     "icon": "spell_nature_healingwavegreater",
     "kind": "heal",
+    "group": true,
     "school": "Nature",
     "ranks": [
      {
