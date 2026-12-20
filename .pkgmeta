@@ -15,5 +15,6 @@ ignore:
   - node_modules
   - CLAUDE.md
   - RELEASING.md
+  - ROADMAP.md
   - package.json
   - package-lock.json

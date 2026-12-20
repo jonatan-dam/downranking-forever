@@ -1,0 +1,61 @@
+# Roadmap
+
+What is planned for Downrank Forever, so nothing is forgotten. Each item gets its own branch (see `CLAUDE.md` for the workflow). Update the status here on the item's branch, so it changes on `main` when the item is merged.
+
+Status: **planned**, **in progress**, **needs in-game check** (built and tested outside the game), **done** (merged).
+
+## Planned work
+
+| # | Item | Branch | Status |
+| --- | --- | --- | --- |
+| 1 | Spell data for the installed game build | `data/build-71542` | planned |
+| 2 | Group heals in the glow | `fix/glow-group-heals` | planned |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | planned |
+| 4 | A minimum before glowing | `feature/glow-minimum` | planned |
+| 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
+| 6 | Mouseover healing | `feature/mouseover` | planned |
+| 7 | Predict incoming damage | `feature/damage-forecast` | planned |
+| 8 | A settings page | `feature/settings-page` | planned |
+
+### 1. Spell data for the installed game build
+
+`Data.lua` comes from build 1.60.1.70959; the installed game is 1.60.1.71542. Refresh it, and note which ranks changed. The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
+
+### 2. Group heals in the glow
+
+Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing health, as if they were single-target heals. Leave them out of that choice, or judge them by how many in the group are hurt, if the game allows it.
+
+### 3. Heals over time still glow in combat while yours ticks
+
+Forever hides the aura in combat. The addon remembers your casts instead, but in game that did not work. Find out why and fix it. What is remembered is also lost when you change target and come back.
+
+### 4. A minimum before glowing
+
+The smallest rank pulses at 1 missing health. Glow only when enough of the heal would land, with a setting for how much.
+
+### 5. Skip ranks you cannot cast
+
+Do not light a rank you lack the mana for, or one that is on cooldown.
+
+### 6. Mouseover healing
+
+The glow and the macros only know your target and yourself. Follow a friendly unit under the mouse in the glow, and offer `[@mouseover]` in the macros. Today the addon overwrites one added by hand.
+
+### 7. Predict incoming damage
+
+Estimate how fast the unit is losing health now, project it over the heal's cast time, and choose the rank that covers the missing health plus that. Forever hides health from addons, so first find out which damage numbers are readable. May be built in stages.
+
+### 8. A settings page
+
+A page in the game's Settings window for what is now only slash commands, including the new settings above.
+
+## Waiting
+
+- Area spells (`data/aoe-spells`): Hurricane, Consecration, Blizzard and Rain of Fire. Built and reviewed; some tooltips still need a check in game.
+
+## Ideas, not planned yet
+
+- The level-up check lists "Less efficient" ranks under "ranks that lost bonus" even when they keep their full bonus.
+- The tooltip's missing-health line cannot appear in Forever. Show how much missing health each rank covers instead.
+- Support Dominos' action buttons.
+- Translations.
