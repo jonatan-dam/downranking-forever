@@ -22,6 +22,7 @@ npm run gen
 ## Workflow: one branch per major task
 
 - A major task is a feature, a behavior change, a refactor, a data refresh, or anything touching several files. A typo, comment or one-line fix may go straight to `main`.
+- `ROADMAP.md` lists the planned work and the branch of each item. Keep its status current on that branch.
 - Start from an up-to-date `main`: `git switch main`, then `git switch -c <type>/<short-name>`. Types: `feature`, `fix`, `data`, `refactor`, `chore`, `docs`.
 - Commit in logical steps on the branch. End commit messages with the attribution line the session gives you.
 - The task is done when:
@@ -54,7 +55,7 @@ npm run gen
 - `Engine.lua` is pure: no WoW API calls, so the tests can run it outside the game. Keep it that way.
 - `Live.lua` reads amounts, mana and cast times from the game; the data model is the fallback and the planner.
 - `Data.lua` is generated. Never edit it by hand: change `tools/spells.json` or the generator instead.
-- `tests/`, `tools/`, `CLAUDE.md`, `RELEASING.md`, `package.json` and `node_modules/` are development files. `.pkgmeta` keeps them out of the release zip (and the packager always leaves out dot-files such as `.github/`). Add new development files there too.
+- `tests/`, `tools/`, `CLAUDE.md`, `RELEASING.md`, `ROADMAP.md`, `package.json` and `node_modules/` are development files. `.pkgmeta` keeps them out of the release zip (and the packager always leaves out dot-files such as `.github/`). Add new development files there too.
 - The TOC's `## Version: @project-version@` is filled in by the packager from the release tag; in this folder it shows as is.
 - The game loads the addon through a directory junction: `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\DownrankForever` points at this folder.
 
