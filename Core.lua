@@ -11,6 +11,7 @@ local DEFAULTS = {
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
   glowMinimum = 50,   -- percent of a heal that must land before its rank glows
   glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
+  mouseover = false,  -- you heal whoever is under your mouse: the glow and the macros follow them
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
 
@@ -44,6 +45,13 @@ end
 function ns.SetGlowInForms(on)
   ns.db.glowInForms = on and true or false
   if ns.Glow then ns.Glow.Request() end
+  ns.RequestRefresh()
+end
+
+-- Whether you heal whoever is under your mouse.
+function ns.SetMouseover(on)
+  ns.db.mouseover = on and true or false
+  ns.RefreshHelpers()
   ns.RequestRefresh()
 end
 
@@ -340,9 +348,46 @@ local function KnownNumber(value)
   if type(value) == "number" then return value end
 end
 
+-- A yes/no answer about a unit: true or false, or nil when the game hides it,
+-- refuses, or cannot tell.
+local function Answer(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, value = pcall(fn, ...)
+  if not ok or not ns.Readable(value) or value == nil then return nil end
+  return value ~= false and value ~= 0
+end
+
+-- Whether your heals go to the friendly unit under your mouse: you said so
+-- (/dr mouseover, which also writes it into the macros), or the game's own
+-- mouseover casting is on and its key, if it has one, is held.
+function ns.GameMouseover()
+  return Answer(C_CVar and C_CVar.GetCVarBool or GetCVarBool, "enableMouseoverCast") == true
+end
+function ns.MouseoverHeals()
+  if ns.db and ns.db.mouseover then return true end
+  if not ns.GameMouseover() then return false end
+  local ok, key = pcall(GetModifiedClick, "MOUSEOVERCAST")
+  return ok and ns.Readable(key) and (key == "NONE" or Answer(IsModifiedClick, "MOUSEOVERCAST") == true)
+end
+
+-- The friendly, living unit under your mouse: "player" or "target" when it is
+-- one of those (the game sends their health events), else "mouseover".
+local function MouseoverUnit()
+  if not ns.MouseoverHeals() or not Answer(UnitExists, "mouseover") or not Answer(UnitCanAssist, "player", "mouseover")
+      or Answer(UnitIsDeadOrGhost, "mouseover") then
+    return nil
+  end
+  if Answer(UnitIsUnit, "mouseover", "player") then return "player" end
+  if Answer(UnitIsUnit, "mouseover", "target") then return "target" end
+  return "mouseover"
+end
+
 -- The unit a heal lands on, and whether the game reports its health exactly
 -- (yourself and your group; older clients give others only a percentage).
 local function HealUnit()
+  local over = MouseoverUnit()
+  if over == "player" then return over, true end
+  if over then return over, (UnitInParty(over) or UnitInRaid(over)) and true or false end
   if UnitExists("target") and UnitCanAssist("player", "target") then
     if UnitIsUnit("target", "player") then return "player", true end
     return "target", (UnitInParty("target") or UnitInRaid("target")) and true or false
@@ -359,7 +404,7 @@ function ns.HealUnit()
   return ok and unit or nil
 end
 
--- The unit your heal would land on ("player" or "target") and how much
+-- The unit your heal would land on ("player", "target" or "mouseover") and how much
 -- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
 -- "full". When hidden, also the unit and, if the game shows it, its maximum
@@ -395,15 +440,6 @@ function ns.UnitMissing(unit)
     return health and maxHealth and maxHealth - health
   end)
   return ok and missing or nil
-end
-
--- A yes/no answer about a unit: true or false, or nil when the game hides it,
--- refuses, or cannot tell.
-local function Answer(fn, ...)
-  if type(fn) ~= "function" then return nil end
-  local ok, value = pcall(fn, ...)
-  if not ok or not ns.Readable(value) or value == nil then return nil end
-  return value ~= false and value ~= 0
 end
 
 -- What tells a person apart, whatever unit they are now: a list of keys, any
@@ -478,7 +514,11 @@ function ns.HealthCheck()
       Describe(UnitInParty, "target"), Describe(UnitInRaid, "target")),
   }
   local units = { "player" }
-  if targetExists ~= "false" and targetExists ~= "nil" then units[2] = "target" end
+  if targetExists ~= "false" and targetExists ~= "nil" then units[#units + 1] = "target" end
+  local overExists = Describe(UnitExists, "mouseover")
+  lines[#lines + 1] = ("mouseover: exists %s, can assist %s, heals follow it %s"):format(overExists,
+    Describe(UnitCanAssist, "player", "mouseover"), Describe(ns.MouseoverHeals))
+  if overExists == "true" then units[#units + 1] = "mouseover" end
   for _, unit in ipairs(units) do
     local parts = {
       "health " .. Describe(UnitHealth, unit),
@@ -679,6 +719,7 @@ local TOGGLES = {
   tooltip = { key = "tooltip", name = "tooltip" },
   missing = { key = "missing", name = "missing" },
   alerts = { key = "alerts", name = "alerts" },
+  mouseover = { key = "mouseover", name = "mouseover healing", set = function(on) ns.SetMouseover(on) end },
   forms = { key = "glowInForms", name = "glow while shapeshifted", set = function(on) ns.SetGlowInForms(on) end },
 }
 
@@ -691,6 +732,8 @@ local function PrintHelp()
     "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
     "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
+    "/dr mouseover [on||off] - the glow follows the friend under your mouse, and the macros heal them ("
+      .. OnOff(ns.db.mouseover) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
       .. OnOff(ns.db.glowInForms) .. ")",
     "/dr minimum <0-100> - how much of a heal must land before its rank glows, in percent (now " .. ns.db.glowMinimum .. ")",

@@ -29,12 +29,14 @@ The game does not let an addon choose what you cast: casting must come from your
   - While your own Rejuvenation or Renew (any rank) ticks on the one you would heal, its ranks do not pulse until it ends, so you do not cast it over itself. Someone else's does not count, and Regrowth still pulses. In combat Forever hides the aura from addons; the addon then goes by your own casts, remembered for each person by name. One that is dispelled early stays remembered until its time is up. `/dr health` says what the glow could see ("remembered" when it went by your cast) and how it saw your last cast.
   - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
+  - With `/dr mouseover on` it goes to the friend under your mouse first, if there is one. Turn it on if you heal with `[@mouseover]` macros, such as this addon's. When the game's own mouseover casting is on, the glow follows your mouse without it.
   - In Forever any friendly target works, as long as the game shows its maximum health.
   - On clients that show health directly, only you and your group do, because other players' health is only a percentage there.
 - **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
   - No modifier casts the best rank for mana.
   - Shift casts the best rank per second.
   - Ctrl casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect. It is Ctrl rather than Alt because Alt is the game's self-cast key.
+  - With `/dr mouseover on`, each of these heals the living friend under your mouse first, and otherwise whoever it would have. Do not add `[@mouseover]` to the macro yourself: the addon would overwrite it.
 
   Clicking the macro works with any modifier. If you bind it to a key, avoid number keys you also use with Shift or Ctrl: by default Shift+1 to 6 switch action bar pages and Ctrl+1 to 0 press pet buttons, and the game uses those bindings before the macro sees the modifier. Either bind the macro to another key, or clear those bindings in Key Bindings.
 
@@ -71,6 +73,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
+| `/dr mouseover` / `/dr mouseover on` / `off` | the glow follows the friend under your mouse, and the macros heal them first (off at first) |
 | `/dr forms` / `/dr forms on` / `off` | toggle whether the glow shows while you are shapeshifted (off at first) |
 | `/dr minimum <0-100>` | how much of a heal must land before its rank glows, in percent (50 at first) |
 | `/dr group <2-5>` | how many of your group must be hurt before a group heal glows (3 at first) |

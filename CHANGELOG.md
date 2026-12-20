@@ -9,6 +9,7 @@ The newest version comes first. The packager uploads this file as the release no
 - **Rejuvenation and Renew while yours is ticking**: the glow now remembers who you cast them on, by name, instead of "your target". So it still knows after you target someone else and come back, and when you change target before the cast lands. This is meant to stop them glowing again in combat, where Forever hides the aura.
 - **A minimum before glowing**: a rank now waits until at least half of it would land, so a scratch no longer lights the smallest rank, and a slightly bigger wound no longer jumps to a rank that mostly overheals. `/dr minimum 0` to `100` sets the percentage; 0 is how it was.
 - **Ranks you cannot cast** no longer glow: without the mana for a rank, the biggest one you can afford is considered instead, and a heal on cooldown waits until it is ready.
+- **Mouseover healing**: `/dr mouseover on` makes the glow follow the friend under your mouse, and the DR macros heal them first, falling back to your target or yourself. The glow also follows the game's own mouseover casting when that is on.
 
 ## 1.0.1
 

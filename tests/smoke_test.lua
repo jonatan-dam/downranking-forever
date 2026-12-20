@@ -1787,6 +1787,79 @@ do
   ns.Glow.Request()
 end
 
+-- Mouseover healing: the glow follows the friend under your mouse.
+do
+  local people = { player = { 1000 }, target = { 740 }, mouseover = nil } -- health; missing 0, 260
+  local real = { UnitExists, UnitHealth, UnitCanAssist, UnitIsDeadOrGhost, UnitIsUnit }
+  function UnitExists(unit) return people[unit] ~= nil end
+  function UnitHealth(unit) return people[unit][1] end
+  function UnitCanAssist(_, unit) return not people[unit].enemy end
+  function UnitIsDeadOrGhost(unit) return people[unit].dead == true end
+  function UnitIsUnit(a, b) return people[a] ~= nil and people[a] == people[b] end
+  local function over(person)
+    people.mouseover = person
+    eventFrame:Fire("OnEvent", "UPDATE_MOUSEOVER_UNIT")
+    return litButtons()
+  end
+  ns.Glow.Request()
+  check(litButtons() == "2" and over({ 300 }) == "2", "off: the mouse changes nothing, got " .. litButtons())
+  check(tick() == 0, "and nothing is polled")
+  SlashCmdList.DOWNRANKFOREVER("mouseover on")
+  check(ns.db.mouseover and litButtons() == "3", "on: 700 missing under the mouse, got " .. litButtons())
+  people.mouseover[1] = 950
+  check(tick() == 1 and litButtons() == "1", "their health is followed, got " .. litButtons())
+  people.mouseover = nil -- the mouse leaves: no event
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "the mouse left: your target again, got " .. litButtons())
+  check(over({ 300, enemy = true }) == "2", "an enemy under the mouse: your target, got " .. litButtons())
+  check(over({ 0, dead = true }) == "2", "a dead friend under the mouse: your target, got " .. litButtons())
+  check(over(people.player) == "", "yourself under the mouse, unhurt, got " .. litButtons())
+  check(over(people.target) == "2" and tick() == 0, "your target under the mouse needs no polling, got " .. litButtons())
+  people.target = nil
+  check(over({ 740 }) == "2", "without a target, got " .. litButtons())
+  people.target = { 740 }
+  over(nil)
+
+  -- The game's own mouseover casting counts too, while its key is held.
+  SlashCmdList.DOWNRANKFOREVER("mouseover off")
+  local realCVar, held, key = GetCVarBool, false, "NONE"
+  GetCVarBool = function(name) return name == "enableMouseoverCast" end
+  function GetModifiedClick(action) return action == "MOUSEOVERCAST" and key end
+  function IsModifiedClick(action) return action == "MOUSEOVERCAST" and held end
+  check(over({ 300 }) == "3", "the game casts on mouseover: the glow follows, got " .. litButtons())
+  key = "SHIFT"
+  eventFrame:Fire("OnEvent", "MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+  check(litButtons() == "2", "only with a key that is not held, got " .. litButtons())
+  held = true
+  eventFrame:Fire("OnEvent", "MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+  check(litButtons() == "3", "with the key held, got " .. litButtons())
+  GetCVarBool, GetModifiedClick, IsModifiedClick = realCVar, nil, nil
+
+  -- The macros.
+  local best = { rank = { rank = 3 }, mana = 1 }
+  local fast, tiny = { rank = { rank = 5 } }, { rank = { rank = 1 }, available = true, verdict = "keep" }
+  local function body(name, kind)
+    local spell = { key = "x", name = name, kind = kind, ranks = { { id = 999901 } } }
+    return ns.Macros.Body(spell, { best = best, fastest = fast, results = { tiny } })
+  end
+  local off = body("Healing Wave", "heal")
+  check(off == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:ctrl] Healing Wave(Rank 1); Healing Wave(Rank 3)",
+    "without mouseover the macro is as before, got " .. off)
+  ns.db.mouseover = true
+  check(body("Healing Wave", "heal") == "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead][mod:shift] Healing Wave(Rank 5);"
+    .. " [mod:ctrl,@mouseover,help,nodead][mod:ctrl] Healing Wave(Rank 1); [@mouseover,help,nodead][] Healing Wave(Rank 3)",
+    "each clause tries the mouseover first, got " .. body("Healing Wave", "heal"))
+  check(not body("Frostbolt", "damage"):find("mouseover"), "a damage macro has no friendly mouseover")
+  for length, expected in pairs({ [30] = "ctrl", [31] = "shift", [60] = "shift", [100] = "over", [215] = "plain" }) do
+    local text = body(string.rep("x", length), "heal")
+    check(#text <= 255, "never over the limit, got " .. #text)
+    local got = text:find("mod:ctrl") and "ctrl" or text:find("mod:shift") and "shift" or text:find("mouseover") and "over" or "plain"
+    check(got == expected, ("a name of %d: expected %s, got %s (%d)"):format(length, expected, got, #text))
+  end
+  ns.db.mouseover = false
+  UnitExists, UnitHealth, UnitCanAssist, UnitIsDeadOrGhost, UnitIsUnit = real[1], real[2], real[3], real[4], real[5]
+  ns.Glow.Request()
+end
+
 -- A group heal glows by how many of your group are hurt, not by one person.
 do
   local realClass, realSpell = ns.playerClass, C_Spell.IsSpellInRange

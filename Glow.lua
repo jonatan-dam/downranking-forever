@@ -59,7 +59,7 @@ local lastCounts = { heals = 0, lit = 0, curved = 0, gated = 0 }
 local lastReason = nil  -- why nothing is missing, from ns.HealTarget ("hidden", "full", ...)
 local reportedError = false
 local hotsOnBars = false -- a pure heal over time rank was on your bars at the last update
-local healUnit = nil     -- the unit the last update lit the glow for ("player" or "target")
+local healUnit = nil     -- the unit the last update lit the glow for ("player", "target" or "mouseover")
 -- What the last update decided, and what the game refused since login, for
 -- /dr helper and /dr health.
 local diag = {
@@ -911,7 +911,7 @@ end
 
 -- Asks for updates a few times a second while something on your bars follows
 -- health the game sends no events for.
-local WATCH_SECONDS = 0.3
+local WATCH_SECONDS = 0.2
 local watch
 local function SetWatching(on)
   if on and not watch and C_Timer and C_Timer.NewTicker then
@@ -995,7 +995,10 @@ local function UpdateNow()
     diag.mode = "gates"
     SetGates(heals, hiddenUnit, running, gated)
   end
-  SetWatching(LightGroupHeals(groupHeals, want, alphas, gated))
+  local watching = LightGroupHeals(groupHeals, want, alphas, gated)
+  -- Someone under your mouse: the game tells neither their health changes
+  -- nor when the mouse leaves them.
+  SetWatching(watching or ns.HealUnit() == "mouseover")
 
   for button in pairs(opened) do
     if not gated[button] then
@@ -1264,6 +1267,16 @@ end, "player")
 ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, castID, spellID)
   if unit == "player" then CastLanded(castID, spellID) end
 end, "player")
+-- The mouse moved onto someone. One the game would not name may be someone else now.
+ns.OnEvent("UPDATE_MOUSEOVER_UNIT", function()
+  if not ns.MouseoverHeals() then return end
+  ForgetUnit("mouseover")
+  Glow.Request()
+end)
+-- The key of the game's own mouseover casting, pressed or let go.
+ns.OnEvent("MODIFIER_STATE_CHANGED", function()
+  if ns.GameMouseover() then Glow.Request() end
+end)
 -- A target the game would not name may be someone else now.
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
   ForgetUnit("target")

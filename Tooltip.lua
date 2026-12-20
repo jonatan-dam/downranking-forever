@@ -80,7 +80,7 @@ local function AddAdvice(tooltip, rank)
   if ns.db.missing and spell.kind == "heal" and not spell.group and best then
     local unit, missing = ns.HealTarget()
     if unit then
-      local who = unit == "player" and "You are missing" or "Target missing"
+      local who = unit == "player" and "You are missing" or unit == "target" and "Target missing" or "Mouseover missing"
       local pick = ns.CheapestCovering(analysis, missing)
       if pick then
         tooltip:AddLine(("%s %d: %s covers it%s for %d mana"):format(

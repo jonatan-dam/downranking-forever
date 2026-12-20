@@ -13,7 +13,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | needs in-game check |
 | 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
-| 6 | Mouseover healing | `feature/mouseover` | planned |
+| 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
 | 7 | Predict incoming damage | `feature/damage-forecast` | planned |
 | 8 | A settings page | `feature/settings-page` | planned |
 
@@ -39,7 +39,7 @@ Ranks you lack the mana for, or that are on cooldown, do not glow. To check in g
 
 ### 6. Mouseover healing
 
-The glow and the macros only know your target and yourself. Follow a friendly unit under the mouse in the glow, and offer `[@mouseover]` in the macros. Today the addon overwrites one added by hand.
+`/dr mouseover on`: the glow follows the friend under the mouse, and the macros get `[@mouseover,help,nodead]`. The glow also follows the game's own mouseover casting. To check in game: whether the gates accept the `mouseover` unit (`/dr health` with the mouse over a party member's frame).
 
 ### 7. Predict incoming damage
 
