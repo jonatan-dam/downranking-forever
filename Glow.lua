@@ -4,7 +4,8 @@
 -- covers what the unit you would heal is missing: with its direct heal, or
 -- for a pure heal over time (Renew, Rejuvenation) with its whole total, as
 -- ns.CoverAmount counts it. When no rank on your bars covers it, it lights
--- the biggest one. This only shows
+-- the biggest one. A rank waits until enough of it would land (/dr minimum),
+-- so a scratch lights nothing. This only shows
 -- information: you still press the button, which is all an addon may do.
 -- On with /dr helper glow or both.
 --
@@ -24,7 +25,7 @@
 --
 -- A heal that lands on several people (Wild Growth, Prayer of Healing, Chain
 -- Heal) is not judged by one person's missing health. It glows when enough
--- of your party are each missing what it heals them for: your own group in a
+-- of your party are each hurt enough for it: your own group in a
 -- raid. /dr group sets how many. Gates do this too where health is hidden.
 local _, ns = ...
 
@@ -597,74 +598,62 @@ local function Cheaper(a, b)
   return a.mana < b.mana or (a.mana == b.mana and a.rank.rank < b.rank.rank)
 end
 
--- The bigger heal; of two the same, the cheaper.
-local function Bigger(a, b)
-  local coverA, coverB = ns.CoverAmount(a), ns.CoverAmount(b)
-  return coverA > coverB or (coverA == coverB and Cheaper(a, b))
+-- The part of a heal that must land before it glows, 0 to 1 (/dr minimum).
+local function MinimumShare()
+  return (ns.db.glowMinimum or 0) / 100
 end
 
--- Of the ranks you placed, the cheapest that covers `missing`, else the
--- one that heals the most. With `hotRunning`, no pure heal over time rank.
-function Glow.Pick(analysis, ranks, missing, hotRunning)
-  local pick, biggest
-  for _, res in ipairs(Candidates(analysis, ranks, hotRunning)) do
-    if ns.CoverAmount(res) >= missing and (not pick or Cheaper(res, pick)) then pick = res end
-    if not biggest or Bigger(res, biggest) then biggest = res end
-  end
-  return pick or biggest
-end
-
--- The same choice as Glow.Pick for every amount missing at once, as one band
--- of missing health per rank: { [res] = { low, high } }, `low` excluded and
+-- Which rank is the one to cast for every amount missing, as one band of
+-- missing health per rank: { [res] = { low, high } }, `low` excluded and
 -- `high` included; high is nil for the biggest heal, picked however much is
 -- missing. Nothing is picked at full health (`low` is at least 0).
+--
+-- It is the cheapest rank that covers what is missing, or the biggest when
+-- none does, but a rank waits until at least `share` of it would land. Until
+-- then the rank below it stays the pick, and below the smallest rank's share
+-- nothing is.
 -- Each rank gets one band: as the amount grows, the ranks that cover it
--- only get fewer, so the cheapest of them never comes back once it changed,
--- and the biggest is the cheapest covering the last step.
-function Glow.MissingBands(list)
+-- only get fewer, so the cheapest of them never comes back once it changed.
+function Glow.MissingBands(list, share)
   local covers = {}
   for _, res in ipairs(list) do covers[#covers + 1] = ns.CoverAmount(res) end
   table.sort(covers)
-  local steps = {}
-  for _, cover in ipairs(covers) do
-    if cover > 0 and cover ~= steps[#steps] then steps[#steps + 1] = cover end
-  end
 
-  local bands = {}
-  local function add(res, low, high)
-    if not res then return end
-    local band = bands[res]
-    if band then
-      band[1] = math.min(band[1], low)
-      band[2] = (band[2] and high) and math.max(band[2], high) or nil
-    else
-      bands[res] = { low, high }
-    end
-  end
-
-  -- Missing between two steps: the cheapest rank covering the upper step.
-  local low = 0
-  for _, high in ipairs(steps) do
+  -- The picks, smallest first: for each size, the cheapest rank covering it.
+  local picks = {}
+  for _, size in ipairs(covers) do
     local pick
     for _, res in ipairs(list) do
-      if ns.CoverAmount(res) >= high and (not pick or Cheaper(res, pick)) then pick = res end
+      if ns.CoverAmount(res) >= size and (not pick or Cheaper(res, pick)) then pick = res end
     end
-    add(pick, low, high)
-    low = high
+    if size > 0 and pick ~= picks[#picks] then picks[#picks + 1] = pick end
   end
-  -- Missing more than any rank heals: the biggest.
-  local biggest
-  for _, res in ipairs(list) do
-    if not biggest or Bigger(res, biggest) then biggest = res end
+
+  -- A pick starts above what the one before it covers, or where its own share
+  -- would land if that is more.
+  local bands, before = {}, nil
+  for i, pick in ipairs(picks) do
+    local covered = i > 1 and ns.CoverAmount(picks[i - 1]) or 0
+    local low = math.max(covered, math.ceil((share or 0) * ns.CoverAmount(pick)) - 1)
+    bands[pick] = { low, nil }
+    if before then bands[before][2] = low end
+    before = pick
   end
-  add(biggest, low, nil)
   return bands
+end
+
+-- The rank to cast for `missing`, from those you placed, or nil when too
+-- little of any would land. With `hotRunning`, no pure heal over time rank.
+function Glow.Pick(analysis, ranks, missing, hotRunning, share)
+  for res, band in pairs(Glow.MissingBands(Candidates(analysis, ranks, hotRunning), share)) do
+    if missing > band[1] and (not band[2] or missing <= band[2]) then return res end
+  end
 end
 
 -- The same bands as health percent for a unit with maxHealth:
 -- { [res] = { {from, to}, ... } }, `from` included, `to` not. A rank whose
 -- heal is h covers what is missing while health is at least 1 - h / maxHealth.
-function Glow.Bands(list, maxHealth)
+function Glow.Bands(list, maxHealth, share)
   -- Health and heals are whole numbers. Each edge sits half a health point
   -- below the health where a rank just covers what is missing, so rounding
   -- in the game's percent cannot move an exact match to a bigger rank.
@@ -674,7 +663,7 @@ function Glow.Bands(list, maxHealth)
     return missing <= 0 and full or (maxHealth - missing - 0.5) / maxHealth
   end
   local bands = {}
-  for res, band in pairs(Glow.MissingBands(list)) do
+  for res, band in pairs(Glow.MissingBands(list, share)) do
     local from, to = math.max(0, percent(band[2])), math.min(full, percent(band[1]))
     if to > from then bands[res] = { { from, to } } end
   end
@@ -766,7 +755,7 @@ local function SetGates(heals, unit, running, set)
   local hidden, got = HiddenMissing(unit)
   if not got then return end
   for spell, ranks in pairs(heals) do
-    for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks, running[spell]))) do
+    for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks, running[spell]), MinimumShare())) do
       for _, button in ipairs(ranks[res.rank]) do
         if Opened(button, Gates.Band(button, band[1], band[2], hidden)) then set[button] = true end
       end
@@ -798,10 +787,10 @@ local function GroupCount(spell)
 end
 
 -- The missing health from which each rank is the one to cast, per person:
--- { { res = , from = , upTo = }, ... }, smallest first. `from` is what the
--- rank heals one person for, so all of it lands; `upTo` is the next rank's
--- `from`, nil for the biggest. A rank no cheaper than a bigger one is out.
-function Glow.GroupBands(list)
+-- { { res = , from = , upTo = }, ... }, smallest first. From
+-- `from` at least `share` of what the rank heals one person for lands;
+-- `upTo` is the next rank's `from`, nil for the biggest. A rank no cheaper than a bigger one is out.
+function Glow.GroupBands(list, share)
   local sorted = {}
   for _, res in ipairs(list) do sorted[#sorted + 1] = res end
   table.sort(sorted, function(a, b)
@@ -811,7 +800,7 @@ function Glow.GroupBands(list)
   end)
   local bands, upTo, cheapest = {}, nil, nil
   for _, res in ipairs(sorted) do -- biggest first
-    local from = math.max(1, math.ceil(Glow.PerPerson(res)))
+    local from = math.max(1, math.ceil((share or 1) * Glow.PerPerson(res)))
     if (not cheapest or res.mana < cheapest) and from ~= upTo then
       table.insert(bands, 1, { res = res, from = from, upTo = upTo })
       upTo, cheapest = from, res.mana
@@ -860,7 +849,7 @@ local function LightGroupHeals(heals, want, alphas, set)
       note = "remembered"
     elseif #people >= count then
       watching = true
-      local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks))
+      local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks), MinimumShare())
       local missing, hidden = MissingOf(people)
       for _, band in ipairs(bands) do
         local lights = false
@@ -949,7 +938,7 @@ local function UpdateNow()
   local gated = {} -- buttons whose gate is set to a band
   if missing then
     for spell, ranks in pairs(heals) do
-      local pick = Glow.Pick(Analysis(spell), ranks, missing, running[spell])
+      local pick = Glow.Pick(Analysis(spell), ranks, missing, running[spell], MinimumShare())
       if pick then
         for _, button in ipairs(ranks[pick.rank]) do want[button], alphas[button] = true, 1 end
       end
@@ -957,7 +946,7 @@ local function UpdateNow()
   elseif reason == "hidden" and hiddenUnit and maxHealth and maxHealth > 0 and CurvesAvailable() then
     diag.mode = "curves"
     for spell, ranks in pairs(heals) do
-      local bands = Glow.Bands(Candidates(Analysis(spell), ranks, running[spell]), maxHealth)
+      local bands = Glow.Bands(Candidates(Analysis(spell), ranks, running[spell]), maxHealth, MinimumShare())
       for res, intervals in pairs(bands) do
         local curve = CurveFor(spell, res, intervals, maxHealth)
         if curve then

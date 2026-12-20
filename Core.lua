@@ -9,6 +9,7 @@ local DEFAULTS = {
   rankMode = "known", -- "known": ranks in your spellbook, "level": every rank up to your level
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
+  glowMinimum = 50,   -- percent of a heal that must land before its rank glows
   glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
@@ -44,6 +45,13 @@ function ns.SetGlowInForms(on)
   ns.db.glowInForms = on and true or false
   if ns.Glow then ns.Glow.Request() end
   ns.RequestRefresh()
+end
+
+-- The percent of a heal that must land before its rank glows: 0 glows at any
+-- missing health, 100 never overheals.
+function ns.SetGlowMinimum(percent)
+  ns.db.glowMinimum = math.max(0, math.min(100, math.floor(percent)))
+  if ns.Glow then ns.Glow.Request() end
 end
 
 -- How many of your group must be hurt before a group heal glows.
@@ -685,6 +693,7 @@ local function PrintHelp()
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
       .. OnOff(ns.db.glowInForms) .. ")",
+    "/dr minimum <0-100> - how much of a heal must land before its rank glows, in percent (now " .. ns.db.glowMinimum .. ")",
     "/dr group <2-5> - how many of your group must be hurt before a group heal such as Prayer of Healing glows (now "
       .. ns.db.glowGroup .. ")",
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
@@ -738,6 +747,14 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
     if toggle.set then toggle.set(value) else ns.db[toggle.key] = value end
     ns.Print(toggle.name .. " " .. OnOff(ns.db[toggle.key]))
+  elseif cmd == "minimum" then
+    local percent = tonumber((arg:gsub("%%$", "")))
+    if not percent or percent < 0 or percent > 100 then
+      ns.Print(("usage: /dr minimum <0-100> (now %d)"):format(ns.db.glowMinimum))
+      return
+    end
+    ns.SetGlowMinimum(percent)
+    ns.Print(("a rank glows when at least %d%% of it would land"):format(ns.db.glowMinimum))
   elseif cmd == "group" then
     local count = tonumber(arg)
     if not count or count < ns.GROUP_MIN or count > ns.GROUP_MAX then
@@ -834,6 +851,9 @@ local function LoadSettings()
     if mode.key == db.helper then helperOk = true end
   end
   if not helperOk then db.helper = DEFAULTS.helper end
+  if not (db.glowMinimum >= 0 and db.glowMinimum <= 100 and db.glowMinimum % 1 == 0) then
+    db.glowMinimum = DEFAULTS.glowMinimum
+  end
   if not (db.glowGroup >= ns.GROUP_MIN and db.glowGroup <= ns.GROUP_MAX and db.glowGroup % 1 == 0) then
     db.glowGroup = DEFAULTS.glowGroup
   end

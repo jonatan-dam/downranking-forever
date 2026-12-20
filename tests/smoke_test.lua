@@ -459,6 +459,8 @@ check(ns.db and ns.db.tooltip == true and ns.db.rankMode == "known", "defaults a
 check(ns.db.missing == false, "a valid saved setting is kept")
 check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and probe report are dropped")
 ns.db.missing = true
+check(ns.db.glowMinimum == 50 and ns.db.glowGroup == 3, "the glow's defaults")
+ns.db.glowMinimum = 0 -- most tests below light a rank at any missing health
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
 check(eventFrame.events.UNIT_AURA == "player,target", "UNIT_AURA registered for you and your target, got "
   .. tostring(eventFrame.events.UNIT_AURA))
@@ -1697,12 +1699,47 @@ end
 issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
 ns.Glow.Invalidate()
 
+-- A rank waits until enough of it would land. Bars: rank 1 (heals 70),
+-- rank 3 (261), rank 5 (499).
+do
+  local function at(missing)
+    world.health = 1000 - missing
+    ns.Glow.Request()
+    return litButtons()
+  end
+  SlashCmdList.DOWNRANKFOREVER("minimum 50")
+  for _, case in ipairs({ { 1, "" }, { 34, "" }, { 35, "1" }, { 70, "1" }, { 130, "1" }, { 131, "2" }, { 261, "2" },
+    { 262, "3" }, { 900, "3" } }) do
+    check(at(case[1]) == case[2], ("at 50 percent, %d missing: expected %q, got %q"):format(case[1], case[2], at(case[1])))
+  end
+  SlashCmdList.DOWNRANKFOREVER("minimum 100%")
+  for _, case in ipairs({ { 69, "" }, { 70, "1" }, { 260, "1" }, { 261, "2" }, { 498, "2" }, { 499, "3" } }) do
+    check(at(case[1]) == case[2], ("at 100 percent, %d missing: expected %q, got %q"):format(case[1], case[2], at(case[1])))
+  end
+  output = {}
+  for _, bad in ipairs({ "", "-1", "101", "half" }) do SlashCmdList.DOWNRANKFOREVER("minimum " .. bad) end
+  check(ns.db.glowMinimum == 100 and logged("usage: /dr minimum <0%-100>"), "a bad minimum changes nothing")
+
+  -- The curves and the gates use the same bands.
+  local list = {}
+  for i, size in ipairs({ 70, 261, 499 }) do list[i] = { mana = i * 30, rank = { rank = i }, instantLow = size } end
+  local bands = ns.Glow.MissingBands(list, 0.5)
+  check(bands[list[1]][1] == 34 and bands[list[1]][2] == 130 and bands[list[2]][2] == 261 and bands[list[3]][1] == 261
+    and bands[list[3]][2] == nil, "bands at 50 percent join up")
+  local percent = ns.Glow.Bands(list, 1000, 0.5)
+  check(math.abs(percent[list[1]][1][2] - 0.9655) < 1e-9, "as percent, rank 1 starts at 35 missing, got "
+    .. tostring(percent[list[1]][1][2]))
+  SlashCmdList.DOWNRANKFOREVER("minimum 0")
+  check(at(1) == "1" and at(0) == "", "at 0 percent any missing health lights, full health does not")
+  at(260)
+end
+
 -- A group heal glows by how many of your group are hurt, not by one person.
 do
   local realClass, realSpell = ns.playerClass, C_Spell.IsSpellInRange
   local savedActions = { actions[1], actions[2], actions[3] }
   local wg = { spellRank("DRUID", "wild-growth", 1), spellRank("DRUID", "wild-growth", 2) }
-  ns.playerClass, level = "DRUID", 60
+  ns.playerClass, level, ns.db.glowMinimum = "DRUID", 60, 100
   knownIDs[wg[1].id], knownIDs[wg[2].id] = true, true
   ns.RefreshKnown()
   actions[1], actions[2], actions[3] = { "spell", wg[1].id }, { "spell", wg[2].id }, nil
@@ -1731,6 +1768,14 @@ do
   check(litButtons() == "2", "three hurt enough for the big rank, got " .. litButtons())
   party(big, big, small, 0, 0)
   check(litButtons() == "1", "only two hurt that much: the small rank, got " .. litButtons())
+
+  SlashCmdList.DOWNRANKFOREVER("minimum 50")
+  party(small, math.ceil(small / 2), math.ceil(small / 2), 0, 0)
+  check(litButtons() == "1", "at 50 percent, half of it landing on each is enough, got " .. litButtons())
+  party(small, math.ceil(small / 2), math.ceil(small / 2) - 1, 0, 0)
+  check(litButtons() == "", "and a point less is not, got " .. litButtons())
+  SlashCmdList.DOWNRANKFOREVER("minimum 100")
+  party(big, big, small, 0, 0)
 
   -- The dead and those out of range do not count.
   local realDeadCheck = UnitIsDeadOrGhost
@@ -1822,7 +1867,7 @@ do
   check(math.abs(ns.Glow.PerPerson(chain) - chain.first * 1.75 / 3) < 0.01, "Chain Heal counts its average target")
 
   issecretvalue, UnitHealthMissing, world.party = nil, nil, nil
-  world.health, world.maxHealth, ns.playerClass, level = 740, 1000, realClass, 30
+  world.health, world.maxHealth, ns.playerClass, level, ns.db.glowMinimum = 740, 1000, realClass, 30, 0
   knownIDs[wg[1].id], knownIDs[wg[2].id] = nil, nil
   ns.RefreshKnown()
   actions[1], actions[2], actions[3] = savedActions[1], savedActions[2], savedActions[3]

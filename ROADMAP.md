@@ -11,7 +11,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
 | 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
 | 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | needs in-game check |
-| 4 | A minimum before glowing | `feature/glow-minimum` | planned |
+| 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
 | 6 | Mouseover healing | `feature/mouseover` | planned |
 | 7 | Predict incoming damage | `feature/damage-forecast` | planned |
@@ -31,7 +31,7 @@ Forever hides the aura in combat. The addon remembers your casts instead, but in
 
 ### 4. A minimum before glowing
 
-The smallest rank pulses at 1 missing health. Glow only when enough of the heal would land, with a setting for how much.
+The smallest rank pulsed at 1 missing health. Now every rank waits until a share of it would land (`/dr minimum`, half at first), and until then the rank below it stays lit.
 
 ### 5. Skip ranks you cannot cast
 
