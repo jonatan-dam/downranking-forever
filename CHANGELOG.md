@@ -10,6 +10,7 @@ The newest version comes first. The packager uploads this file as the release no
 - **A minimum before glowing**: a rank now waits until at least half of it would land, so a scratch no longer lights the smallest rank, and a slightly bigger wound no longer jumps to a rank that mostly overheals. `/dr minimum 0` to `100` sets the percentage; 0 is how it was.
 - **Ranks you cannot cast** no longer glow: without the mana for a rank, the biggest one you can afford is considered instead, and a heal on cooldown waits until it is ready.
 - **Mouseover healing**: `/dr mouseover on` makes the glow follow the friend under your mouse, and the DR macros heal them first, falling back to your target or yourself. The glow also follows the game's own mouseover casting when that is on.
+- **Damage forecast**: the glow now counts the damage someone is about to take while you cast, judged by the hits they took in the last seconds, with the newest counting most. Someone being beaten on gets a bigger rank than someone with the same wound and no attacker. `/dr forecast off` goes back to the missing health alone.
 
 ## 1.0.1
 

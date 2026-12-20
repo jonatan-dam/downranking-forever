@@ -14,7 +14,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
 | 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
-| 7 | Predict incoming damage | `feature/damage-forecast` | planned |
+| 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
 | 8 | A settings page | `feature/settings-page` | planned |
 
 ### 1. Spell data for the installed game build
@@ -43,7 +43,12 @@ Ranks you lack the mana for, or that are on cooldown, do not glow. To check in g
 
 ### 7. Predict incoming damage
 
-Estimate how fast the unit is losing health now, project it over the heal's cast time, and choose the rank that covers the missing health plus that. Forever hides health from addons, so first find out which damage numbers are readable. May be built in stages.
+Choose the rank that covers the missing health plus the damage that will land while the heal is on its way. `Forecast.lua` has the formula.
+
+- **Stage 1, built:** the damage per second from the last 8 hits, the newest counting most (4 seconds of memory), times the longest cast of the spell's ranks. Forever hides each hit's amount in combat and blocks the combat log, so the addon never knows the rate: it weighs the hits by age, and the game adds them up as the lengths of status bars. To check in game: whether `UNIT_COMBAT` reaches you, your target and your party, and whether its hidden amounts are accepted by the bars (`/dr health` in a fight, the "damage to come" part).
+- **Stage 2:** choose between spells, not only between ranks: light the faster heal when someone would not live until the slow one lands. The gates could compare the hidden health with the damage to come.
+- **Stage 3:** count heals already on their way (`UnitGetIncomingHeals`, hidden in combat but accepted by bars), so two healers do not both cover the same wound. Bring group heals into the forecast.
+- **Tuning:** the memory, and how far a heal over time looks ahead (6 seconds), are guesses until played with.
 
 ### 8. A settings page
 

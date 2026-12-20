@@ -27,12 +27,17 @@
 -- Heal) is not judged by one person's missing health. It glows when enough
 -- of your party are each hurt enough for it: your own group in a
 -- raid. /dr group sets how many. Gates do this too where health is hidden.
+--
+-- Someone under attack loses more health while you cast. With /dr forecast on,
+-- the damage to come (Forecast.lua) counts as missing too. Hits are hidden in
+-- combat like health, so there a third kind of gate adds them up, in place of
+-- the curves and bands, for as long as there were recent hits.
 local _, ns = ...
 
 -- A /reload after an update does not load new files. Without the gates the
 -- glow stays off, and the addon says to restart the game (ns.HelpersLoaded).
 local Gates = ns.Gates
-if not Gates then return end
+if not Gates or not ns.Forecast then return end
 
 local Glow = {}
 ns.Glow = Glow
@@ -65,6 +70,7 @@ local healUnit = nil     -- the unit the last update lit the glow for ("player",
 local diag = {
   mode = "off", unit = "-", reason = "-", maxHealth = "-", combat = "-",
   group = "-", -- for each group heal on your bars, how many people it was judged on
+  forecast = "-", -- what the damage to come was based on
   hots = "-", -- for each heal over time on your bars, whether yours runs on the unit
   curveRefusals = 0, alphaRefusals = 0, gateRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
   scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
@@ -761,7 +767,7 @@ end
 
 -- Forgets what the last update found about your heals over time.
 local function ForgetHots()
-  hotsOnBars, healUnit, diag.hots, diag.group = false, nil, "-", "-"
+  hotsOnBars, healUnit, diag.hots, diag.group, diag.forecast = false, nil, "-", "-", "-"
 end
 
 local function ResetStatus()
@@ -789,6 +795,49 @@ local function SetGates(heals, unit, running, set)
     for res, band in pairs(Glow.MissingBands(Candidates(Analysis(spell), ranks, running[spell]), MinimumShare())) do
       for _, button in ipairs(ranks[res.rank]) do
         if Opened(button, Gates.Band(button, band[1], band[2], hidden)) then set[button] = true end
+      end
+    end
+  end
+end
+
+-- The gates a heal on the bars may need in a fight, made before it.
+local function PrepareGates(heals, kind)
+  if InCombatLockdown() then return end
+  for _, ranks in pairs(heals) do
+    for _, list in pairs(ranks) do
+      for _, button in ipairs(list) do
+        local _, why = Gates.Get(button, kind)
+        if why then Refused(why) end
+      end
+    end
+  end
+end
+
+-- The recent hits on the unit you would heal, when the forecast is on.
+local function RecentHits(unit)
+  if not unit or not ns.db.forecast then return nil end
+  return ns.Forecast.Recent(unit)
+end
+
+-- Sets the gates to the bands of missing health plus the damage to come. A
+-- button without such a gate (a bar that changed in combat) gets a plain band.
+local function SetForecastGates(heals, unit, running, hits, set)
+  local hidden, got = HiddenMissing(unit)
+  if not got then return end
+  for spell, ranks in pairs(heals) do
+    local list = Candidates(Analysis(spell), ranks, running[spell])
+    local bands = Glow.MissingBands(list, MinimumShare())
+    local ahead, top = ns.Forecast.Ahead(list), 0
+    for _, band in pairs(bands) do top = math.max(top, band[1]) end
+    for res, band in pairs(bands) do
+      for _, button in ipairs(ranks[res.rank]) do
+        local ok, why
+        if Gates.Get(button, "forecast") then
+          ok, why = Gates.Forecast(button, math.max(0, band[1]), band[2], top, hidden, hits, ahead)
+        else
+          ok, why = Gates.Band(button, band[1], band[2], hidden)
+        end
+        if Opened(button, ok, why) then set[button] = true end
       end
     end
   end
@@ -965,16 +1014,26 @@ local function UpdateNow()
   healUnit = unit or hiddenUnit
   local running
   running, hotsOnBars = RunningHots(heals, healUnit)
+  PrepareGates(groupHeals, "group")
+  if ns.db.forecast then PrepareGates(heals, "forecast") end
+  local hits = RecentHits(healUnit)
+  diag.forecast = not ns.db.forecast and "off" or not hits and "no recent hits"
+    or ("%d recent hits, amounts %s"):format(#hits, hits.hidden and "hidden" or "readable")
   local want, alphas = {}, {} -- buttons to show, and their alpha: 1, or the game's for a curve
   local curved = 0
   local gated = {} -- buttons whose gate is set to a band
   if missing then
+    local rate = hits and not hits.hidden and ns.Forecast.Rate(hits) or 0
     for spell, ranks in pairs(heals) do
-      local pick = Glow.Pick(Analysis(spell), ranks, missing, running[spell], MinimumShare())
+      local coming = rate > 0 and rate * ns.Forecast.Ahead(Candidates(Analysis(spell), ranks, running[spell])) or 0
+      local pick = Glow.Pick(Analysis(spell), ranks, missing + coming, running[spell], MinimumShare())
       if pick then
         for _, button in ipairs(ranks[pick.rank]) do want[button], alphas[button] = true, 1 end
       end
     end
+  elseif reason == "hidden" and hiddenUnit and hits and Gates.Available() then
+    diag.mode = "forecast"
+    SetForecastGates(heals, hiddenUnit, running, hits, gated)
   elseif reason == "hidden" and hiddenUnit and maxHealth and maxHealth > 0 and CurvesAvailable() then
     diag.mode = "curves"
     for spell, ranks in pairs(heals) do
@@ -998,7 +1057,8 @@ local function UpdateNow()
   local watching = LightGroupHeals(groupHeals, want, alphas, gated)
   -- Someone under your mouse: the game tells neither their health changes
   -- nor when the mouse leaves them.
-  SetWatching(watching or ns.HealUnit() == "mouseover")
+  -- And the damage to come fades with every second since the last hit.
+  SetWatching(watching or hits ~= nil or ns.HealUnit() == "mouseover")
 
   for button in pairs(opened) do
     if not gated[button] then
@@ -1079,9 +1139,9 @@ end
 -- One line on what the glow last decided and what the game refused.
 function Glow.DebugText()
   if not ns.HelperOn("glow") then diag.mode = "off" end
-  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates, your heals over time running: %s; group heals: %s; not castable: %s; since login"
+  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates, your heals over time running: %s; group heals: %s; not castable: %s; damage to come: %s; since login"
     .. " %d curve and %d brightness refusals, %d gate refusals, %d buttons without an overlay%s%s"):format(
-    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated, diag.hots, diag.group, CastableText(),
+    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated, diag.hots, diag.group, CastableText(), diag.forecast,
     diag.curveRefusals, diag.alphaRefusals, diag.gateRefusals, diag.noOverlay,
     diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "",
     diag.lastError and ("; last error: " .. diag.lastError) or "")
@@ -1229,6 +1289,12 @@ local function OnHealth(_, unit)
 end
 ns.OnEvent("UNIT_HEALTH", OnHealth, "target", "player")
 ns.OnEvent("UNIT_MAXHEALTH", OnHealth, "target", "player")
+
+-- A hit on the one you would heal: more damage to come. (Forecast.lua, loaded
+-- before this file, has counted it by now.)
+ns.OnEvent("UNIT_COMBAT", function(_, unit)
+  if ns.db.forecast and ns.Readable(unit) and (unit == healUnit or healUnit == "mouseover") then Glow.Request() end
+end)
 
 -- What a rank heals for changes with these.
 ns.OnEvent("SPELLS_CHANGED", function()

@@ -1,0 +1,133 @@
+-- Forecast: how much damage someone will take while your heal is on its way,
+-- from the hits they took in the last seconds.
+--
+-- The formula. Each hit counts less the older it is, with TAU seconds as the
+-- memory, so the rate follows a change quickly without jumping at each hit:
+--
+--   damage per second = sum of  hit x e^(-age / TAU) / TAU   over recent hits
+--                       divided by  1 - e^(-watched / TAU)
+--
+-- The divisor makes up for a fight that only just began: `watched` is how
+-- long hits have been counted. The damage to come is that rate times the
+-- seconds until the heal lands.
+--
+-- In combat Forever hides every hit's amount, though not that there was one,
+-- so the addon cannot work out the sum. But the weight of each hit is plain:
+-- it only depends on time. So this file gives the weights, and where amounts
+-- are hidden the game adds them up, as lengths of status bars end to end (see
+-- Gates.Forecast). Heals do not count: only damage is projected.
+local _, ns = ...
+
+local Forecast = {}
+ns.Forecast = Forecast
+
+Forecast.TAU = 4          -- seconds of memory
+Forecast.MAX_HITS = 8     -- the newest hits counted, one bar each
+Forecast.MIN_WATCHED = 3  -- a first hit counts as if watched this long
+Forecast.KEEP = 10        -- seconds after which a hit no longer counts
+Forecast.HOT_AHEAD = 6    -- how far a heal over time looks ahead, at most
+
+local TRACKED = { player = true, target = true, party1 = true, party2 = true, party3 = true, party4 = true }
+local GROUP = { "party1", "party2", "party3", "party4" }
+
+-- [unit] = { since = when counting began, { time = , amount = }, ... }, oldest
+-- first. An amount may be hidden: it is only stored and passed on.
+local hits = {}
+
+local function Now() return GetTime and GetTime() or 0 end
+
+function Forecast.AddHit(unit, amount)
+  local now = Now()
+  local list = hits[unit]
+  if not list or #list == 0 or now - list[#list].time > Forecast.KEEP then
+    list = { since = now }
+    hits[unit] = list
+  end
+  list[#list + 1] = { time = now, amount = amount }
+  if #list > Forecast.MAX_HITS then
+    table.remove(list, 1)
+    list.since = list[1].time -- what came before is no longer counted
+  end
+end
+
+function Forecast.Forget(unit)
+  hits[unit] = nil
+end
+
+-- The share of each hit that counts toward the damage per second, for hits of
+-- these ages, counted for `watched` seconds.
+function Forecast.Weight(age, watched)
+  local tau = Forecast.TAU
+  return math.exp(-age / tau) / tau / (1 - math.exp(-math.max(watched, Forecast.MIN_WATCHED) / tau))
+end
+
+-- The unit whose hits are known for this person: themselves, or the party
+-- member they are (the game reports no hits for "mouseover").
+local function Source(unit)
+  if hits[unit] then return unit end
+  for _, member in ipairs(GROUP) do
+    if hits[member] then
+      local ok, same = pcall(UnitIsUnit, unit, member)
+      if ok and ns.Readable(same) and same then return member end
+    end
+  end
+end
+
+-- The recent hits on a unit: a list of { amount, weight }, newest last, with
+-- `hidden` true when the game hides any amount. Nil when there are none.
+function Forecast.Recent(unit)
+  local source = unit and Source(unit)
+  local list = source and hits[source]
+  if not list then return nil end
+  local now = Now()
+  local recent = { hidden = false }
+  for _, hit in ipairs(list) do
+    local age = now - hit.time
+    if age <= Forecast.KEEP then
+      recent[#recent + 1] = { amount = hit.amount, weight = Forecast.Weight(age, now - list.since) }
+      if not ns.Readable(hit.amount) then recent.hidden = true end
+    end
+  end
+  if #recent > 0 then return recent end
+  hits[source] = nil
+end
+
+-- The damage per second behind readable hits.
+function Forecast.Rate(recent)
+  local rate = 0
+  for _, hit in ipairs(recent) do rate = rate + hit.amount * hit.weight end
+  return rate
+end
+
+-- How many seconds ahead to look for these ranks of one spell: the longest
+-- cast among them, at least a global cooldown. A heal over time heals as it
+-- goes, so it looks over its duration, but no further than a rate of the last
+-- seconds can tell. One answer for all of a spell's ranks, so that for any
+-- health exactly one of them is the pick.
+function Forecast.Ahead(list)
+  local ahead = ns.GCD
+  for _, res in ipairs(list) do
+    if res.instantLow == nil then
+      ahead = math.max(ahead, math.min(res.rank.duration or 0, Forecast.HOT_AHEAD))
+    end
+    ahead = math.max(ahead, res.cast or 0)
+  end
+  return ahead
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+
+-- UNIT_COMBAT tells of each hit: what it was ("WOUND" for damage) stays
+-- readable in combat, the amount does not.
+ns.OnEvent("UNIT_COMBAT", function(_, unit, action, _, amount)
+  if not ns.Readable(unit) or not TRACKED[unit] then return end
+  if not ns.Readable(action) or action ~= "WOUND" then return end
+  if type(amount) ~= "number" then return end
+  Forecast.AddHit(unit, amount)
+end)
+ns.OnEvent("PLAYER_TARGET_CHANGED", function() Forecast.Forget("target") end)
+ns.OnEvent("GROUP_ROSTER_UPDATE", function()
+  for _, unit in ipairs(GROUP) do Forecast.Forget(unit) end
+end)

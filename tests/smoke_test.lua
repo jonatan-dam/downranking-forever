@@ -397,10 +397,10 @@ if io and io.lines then
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
-  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Gates.lua", "Glow.lua", "Macros.lua",
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Gates.lua", "Forecast.lua", "Glow.lua", "Macros.lua",
     "Probe.lua" }
 end
-assert(#files == 10, "expected 10 files in the toc")
+assert(#files == 11, "expected 11 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -1858,6 +1858,140 @@ do
   ns.db.mouseover = false
   UnitExists, UnitHealth, UnitCanAssist, UnitIsDeadOrGhost, UnitIsUnit = real[1], real[2], real[3], real[4], real[5]
   ns.Glow.Request()
+end
+
+-- The damage to come counts as missing. Bars: rank 1 (heals 70, 1.5 s cast),
+-- rank 3 (261, 2.5 s), rank 5 (499, 3 s), so it looks 3 seconds ahead.
+do
+  local F = ns.Forecast
+  -- The formula: a steady 100 damage every 2 seconds is 50 per second.
+  local sum = 0
+  for i = 0, 200 do sum = sum + 100 * F.Weight(i * 2 + 1, 1e6) end
+  check(math.abs(sum - 50) < 1, "steady hits give their rate, got " .. sum)
+  check(F.Weight(0, 100) > F.Weight(4, 100) and math.abs(F.Weight(4, 100) / F.Weight(0, 100) - math.exp(-1)) < 1e-9,
+    "a hit fades with age")
+  check(F.Weight(0, 0) == F.Weight(0, F.MIN_WATCHED) and F.Weight(0, 0) < 0.5, "a first hit alone is no panic")
+  check(F.Ahead({ { instantLow = 1, cast = 0, rank = {} } }) == ns.GCD, "an instant heal looks a global cooldown ahead")
+  check(F.Ahead({ { cast = 0, rank = { duration = 12 } } }) == F.HOT_AHEAD, "a heal over time looks a little further")
+  check(F.Ahead({ { instantLow = 1, cast = 1.5, rank = {} }, { instantLow = 1, cast = 3, rank = {} } }) == 3,
+    "ranks of one spell look as far as the slowest")
+
+  local function hit(unit, amount, action)
+    eventFrame:Fire("OnEvent", "UNIT_COMBAT", unit, action or "WOUND", "", amount, 1)
+  end
+  clock.now = 3000
+  world.health = 800 -- missing 200
+  ns.Glow.Request()
+  check(litButtons() == "2" and tick() == 0, "no hits: 200 missing is rank 3, got " .. litButtons())
+  hit("target", 300, "HEAL")
+  hit("party3", 300)
+  hit("nameplate4", 300)
+  check(litButtons() == "2", "a heal, or a hit on someone else, changes nothing, got " .. litButtons())
+  hit("target", 100)
+  local rate = 100 * F.Weight(0, 0)
+  check(200 + 3 * rate > 261 and litButtons() == "3", "a hit of 100: more than rank 3 heals is needed, got " .. litButtons())
+  clock.now = 3008
+  check(tick() == 1 and litButtons() == "2", "without more hits it fades, got " .. litButtons())
+  clock.now = 3011
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "and is forgotten, got " .. litButtons())
+  hit("target", 100)
+  check(litButtons() == "3", "hit again, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "2", "a new target was not hit, got " .. litButtons())
+  for _ = 1, 20 do hit("target", 100) end
+  check(#F.Recent("target") == F.MAX_HITS, "only the newest hits are kept")
+  SlashCmdList.DOWNRANKFOREVER("forecast off")
+  check(not ns.db.forecast and litButtons() == "2", "/dr forecast off, got " .. litButtons())
+  SlashCmdList.DOWNRANKFOREVER("forecast on")
+  F.Forget("target")
+
+  -- With health and hits hidden the gates add them up. The test works out
+  -- where the game would put each window.
+  function UnitHealthMissing() return world.maxHealth - world.health end
+  local hiddenNow = {}
+  issecretvalue = function(value) return value == world.health or value == world.maxHealth or hiddenNow[value] == true end
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- makes the gates
+  world.combat = true
+  -- How much of the glow each button shows, 0 to 1.
+  local function shares()
+    local out = {}
+    for i = 1, 3 do
+      local gate, kind = ns.Glow.TestGate(barButtons[i])
+      check(kind == "forecast", "a forecast gate, got " .. tostring(kind))
+      local stop = 0
+      for _, bar in ipairs(gate.bars) do stop = stop + BarFill(bar) * bar.width end
+      check(gate.band.anchor.to == gate.bars[#gate.bars].barTexture, "the window hangs from the last bar")
+      local left = stop + gate.band.anchor.x
+      local right = left + gate.band.width
+      local shown = math.max(0, math.min(right, gate.size) - math.max(left, -gate.size)) / (2 * gate.size)
+      out[i] = BarFill(gate.any) == 1 and shown or 0
+    end
+    return out
+  end
+  local function expect(needed, what)
+    local got = shares()
+    local pick = needed <= 70 and 1 or needed <= 261 and 2 or 3
+    for i = 1, 3 do
+      check(math.abs(got[i] - (i == pick and 1 or 0)) < 0.01, ("%s, %.1f needed: rank on button %d, got %.2f %.2f %.2f")
+        :format(what, needed, pick, got[1], got[2], got[3]))
+    end
+  end
+  for _, missing in ipairs({ 1, 30, 55, 150, 250, 400, 900 }) do
+    world.health = 1000 - missing
+    F.Forget("target")
+    local rateNow = 0
+    clock.now = clock.now + 100
+    local began = clock.now
+    for i, amount in ipairs({ 11.5, 47, 133, 333 }) do
+      clock.now = began + (i - 1) * 1.5
+      hiddenNow[amount] = true
+      hit("target", amount)
+      rateNow = 0
+      for j, earlier in ipairs({ 11.5, 47, 133, 333 }) do
+        if j <= i then rateNow = rateNow + earlier * F.Weight((i - j) * 1.5, clock.now - began) end
+      end
+      local needed = missing + 3 * rateNow
+      -- Near an edge two ranks share the glow: checked below.
+      if math.abs(needed - 70) > 4 and math.abs(needed - 261) > 4 then expect(needed, missing .. " missing, " .. i .. " hits") end
+    end
+  end
+  check(ns.Glow.DebugText():find("^glow: forecast, unit target") and ns.Glow.DebugText():find("4 recent hits, amounts hidden"),
+    "the record says so, got " .. ns.Glow.DebugText())
+  -- The windows meet: around an edge the two ranks show one glow between them.
+  local needle = 1.25
+  hiddenNow[needle] = true
+  F.Forget("target")
+  world.health = 1000 - 260
+  hit("target", needle)
+  local near = shares()
+  check(near[2] > 0 and near[3] > 0 and math.abs(near[2] + near[3] - 1) < 0.01, ("at an edge the glow is shared, got %.2f and %.2f")
+    :format(near[2], near[3]))
+  world.health = 1000 -- unhurt, though under attack
+  ns.Glow.Request()
+  local none = shares()
+  check(none[1] + none[2] + none[3] == 0, "at full health nothing glows")
+  -- The hits fade: the plain gates take over.
+  world.health = 800
+  clock.now = clock.now + 20
+  ns.Glow.Request()
+  check(select(2, ns.Glow.TestGate(barButtons[2])) == "band", "without recent hits the bands are back")
+  -- A button without a forecast gate, such as one first shown in combat, falls back to its band.
+  hit("target", needle)
+  check(select(2, ns.Glow.TestGate(barButtons[2])) == "forecast", "a new hit brings it back")
+  -- The hits of a party member count when they are under your mouse.
+  F.Forget("target")
+  hit("party2", needle)
+  local realIsUnit = UnitIsUnit
+  UnitIsUnit = function(one, other) return one == "mouseover" and other == "party2" end
+  check(F.Recent("mouseover") and not F.Recent("target"), "the mouseover is known by the party member they are")
+  UnitIsUnit = realIsUnit
+  eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
+  check(not F.Recent("party2"), "a new group starts afresh")
+
+  issecretvalue, UnitHealthMissing = nil, nil
+  world.combat, world.health = false, 740
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(litButtons() == "2", "readable again, got " .. litButtons())
 end
 
 -- A group heal glows by how many of your group are hurt, not by one person.

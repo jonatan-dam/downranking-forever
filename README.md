@@ -23,6 +23,7 @@ The game does not let an addon choose what you cast: casting must come from your
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. That needs the unit's maximum health, which the game shows only for you.
   - For a party member the game hides the maximum health too. There each button gets two hidden status bars that the game fills from the missing health, and the glow shows only when the fills say it is that rank's turn. Again the addon never sees the number.
   - A rank waits until at least half of it would land. Until then the next smaller rank stays lit, and below half of your smallest rank nothing glows. `/dr minimum 0` to `100` sets that share: 0 glows at any missing health, 100 never overheals.
+  - The damage someone is about to take counts as missing health too. The addon looks at the hits they took in the last seconds, the newest counting most, and how many more will land while you cast. So a wounded tank under attack gets a bigger rank than someone with the same wound and no attacker. It only adds damage, never heals, and at full health nothing glows. It works for you, your target and your party, not yet for group heals. Forever hides how hard each hit was in combat, so the game does the adding up itself. `/dr forecast off` turns it off.
   - Ranks you lack the mana for, or that are on cooldown, do not glow. The choice is then among the ranks you can cast. If the game hides this in combat, every rank counts as castable.
   - Each heal on your bars gets its own glow, so a Rejuvenation and a Healing Touch rank may pulse at once. Regrowth counts only its direct heal, as in the tooltip. Channelled heals such as Tranquility do not glow.
   - Group heals (Wild Growth, Prayer of Healing, Chain Heal) go by your group, not by one person. One glows when at least three of you and your party are each hurt enough for it: the same share (half at first) must land on each. With several ranks on your bars, the biggest that does so glows. In a raid that is your own group. People who are dead or out of range do not count, and alone they never glow. `/dr group 2` to `5` changes how many must be hurt. While your own Wild Growth runs, it does not glow again.
@@ -73,6 +74,7 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
+| `/dr forecast` / `/dr forecast on` / `off` | the glow counts the damage someone is about to take (on at first) |
 | `/dr mouseover` / `/dr mouseover on` / `off` | the glow follows the friend under your mouse, and the macros heal them first (off at first) |
 | `/dr forms` / `/dr forms on` / `off` | toggle whether the glow shows while you are shapeshifted (off at first) |
 | `/dr minimum <0-100>` | how much of a heal must land before its rank glows, in percent (50 at first) |
@@ -130,6 +132,7 @@ Core.lua                     settings, spellbook, spell power, bar check, comman
 Tooltip.lua                  the tooltip block
 UI.lua                       the /dr window
 Gates.lua                    glows the game shows itself from health it hides
+Forecast.lua                 how much damage someone will take while your heal is on its way
 Glow.lua                     lights up the action button holding the rank to cast
 Macros.lua                   modifier macros kept up to date (DR <spell>)
 Probe.lua                    /dr probe

@@ -7,10 +7,12 @@
 -- holds. The addon never learns the answer. Forever's UsefulPlatesAndTooltips
 -- lights its lethal glow the same way.
 --
--- Two kinds:
+-- Three kinds:
 --   band   one person is missing more than `low` and at most `high`
 --   group  at least `count` of up to five people are missing `from` or more,
 --          and fewer than `count` are missing `upTo` or more
+--   forecast  one person is hurt, and what they are missing plus the damage
+--          to come is more than `low` and at most `high`
 --
 -- Glow.lua decides the numbers. This file only builds the frames and passes
 -- the hidden values on. Frames are made out of combat only.
@@ -164,8 +166,46 @@ local function MakeGroup(button)
   }
 end
 
-local KINDS = { band = MakeBand, group = MakeGroup }
-local made = { band = {}, group = {} } -- [kind][button] = gate, or false when the game refused one
+-- The forecast gate. Here lengths add up what the addon may not: a bar as long
+-- as the missing health, then one bar per recent hit, as long as that hit's
+-- part of the damage to come, end to end. The glow stays on the button, in a
+-- window hung from the end of the last bar, which covers the button while the
+-- sum is in the rank's band. Around an edge of the band it covers part of the
+-- glow, and the neighbouring rank's window the rest.
+--   hurt   a clip on the button only when any health is missing
+--   band   the window
+local FORECAST_LENGTH = 6000 -- of a bar standing for the highest band's low edge
+local function MakeForecast(button)
+  local size = Gates.ButtonSize(button)
+  local reach = size * REACH
+  local root = CreateFrame("Frame", nil, button)
+  root:Hide()
+  root:SetSize(size, size)
+  root:SetPoint("CENTER", button, "CENTER")
+  local any = Bar(root, reach)
+  any:SetPoint("LEFT", button, "CENTER", -reach, 0)
+  local hurt = Clip(root, button)
+  hurt:SetSize(size * 2, size * 2)
+  hurt:SetPoint("CENTER", FillEnd(any))
+  local band = Clip(hurt, button)
+  local bars = {}
+  for i = 1, ns.Forecast.MAX_HITS + 1 do
+    bars[i] = Bar(root, reach)
+    if i == 1 then
+      bars[i]:SetPoint("LEFT", button, "CENTER")
+    else
+      bars[i]:SetPoint("LEFT", FillEnd(bars[i - 1]))
+    end
+  end
+  local overlay = CreateFrame("Frame", nil, band)
+  overlay:SetSize(size, size)
+  overlay:SetPoint("CENTER", button, "CENTER")
+  Gates.Decorate(overlay, size)
+  return { root = root, any = any, hurt = hurt, band = band, bars = bars, overlay = overlay, size = size }
+end
+
+local KINDS = { band = MakeBand, group = MakeGroup, forecast = MakeForecast }
+local made = { band = {}, group = {}, forecast = {} } -- [kind][button] = gate, or false when the game refused one
 
 function Gates.Available()
   return type(UnitHealthMissing) == "function"
@@ -273,6 +313,47 @@ function Gates.Group(button, count, from, upTo, missing)
       local there = i <= missing.n
       if there then Step(gate.hurt[i], from, missing[i]) else Empty(gate.hurt[i]) end
       if there and upTo then Step(gate.worse[i], upTo, missing[i]) else Empty(gate.worse[i]) end
+    end
+  end)
+end
+
+-- Sizes the bars and the window. `top` is the low edge of the spell's highest
+-- band, the same for all its ranks, so their windows meet. No bar needs to
+-- tell more than a little above it.
+local function PlaceBand(gate, low, high, top)
+  if gate.low == low and gate.high == high and gate.top == top then return end
+  gate.low, gate.high, gate.top = low, high, top
+  local size = gate.size
+  local scale = FORECAST_LENGTH / math.max(top, 1) -- length per point of health
+  gate.cap = math.max(top, 1) + 2 * size / scale
+  for _, bar in ipairs(gate.bars) do bar:SetSize(gate.cap * scale, 1) end
+  local right = low * scale
+  local left = high and high * scale or #gate.bars * gate.cap * scale + size
+  gate.band:ClearAllPoints()
+  gate.band:SetSize(left - right, size * 2)
+  local fill, side = FillEnd(gate.bars[#gate.bars])
+  gate.band:SetPoint("LEFT", fill, side, -left, 0)
+end
+
+-- Opens the button's gate for a band of missing health plus damage to come.
+-- `hits` lists the recent hits (Forecast.Recent), each with its weight per
+-- second; `ahead` is how many seconds to look ahead. Both the amount missing
+-- and the hits may be hidden.
+function Gates.Forecast(button, low, high, top, missing, hits, ahead)
+  return Open(button, "forecast", function(gate)
+    PlaceBand(gate, low, high, top)
+    Step(gate.any, 1, missing)
+    gate.bars[1]:SetMinMaxValues(0, gate.cap)
+    gate.bars[1]:SetValue(missing)
+    for i = 2, #gate.bars do
+      local hit = hits[i - 1]
+      local part = hit and hit.weight * ahead or 0
+      if part > 0 then
+        gate.bars[i]:SetMinMaxValues(0, gate.cap / part)
+        gate.bars[i]:SetValue(hit.amount)
+      else
+        Empty(gate.bars[i])
+      end
     end
   end)
 end

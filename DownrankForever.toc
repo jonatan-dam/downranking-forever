@@ -15,6 +15,7 @@ Live.lua
 Tooltip.lua
 UI.lua
 Gates.lua
+Forecast.lua
 Glow.lua
 Macros.lua
 Probe.lua

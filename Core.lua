@@ -11,6 +11,7 @@ local DEFAULTS = {
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
   glowMinimum = 50,   -- percent of a heal that must land before its rank glows
   glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
+  forecast = true,    -- count the damage someone is about to take as missing health
   mouseover = false,  -- you heal whoever is under your mouse: the glow and the macros follow them
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
@@ -32,7 +33,7 @@ end
 -- The helpers' files load only after a full client restart: a /reload after
 -- an update can leave them missing.
 function ns.HelpersLoaded()
-  return ns.Gates ~= nil and ns.Glow ~= nil and ns.Macros ~= nil
+  return ns.Gates ~= nil and ns.Forecast ~= nil and ns.Glow ~= nil and ns.Macros ~= nil
 end
 
 -- Brings the glow and the macros up to date after a change in settings.
@@ -46,6 +47,12 @@ function ns.SetGlowInForms(on)
   ns.db.glowInForms = on and true or false
   if ns.Glow then ns.Glow.Request() end
   ns.RequestRefresh()
+end
+
+-- Whether the glow counts the damage to come.
+function ns.SetForecast(on)
+  ns.db.forecast = on and true or false
+  if ns.Glow then ns.Glow.Request() end
 end
 
 -- Whether you heal whoever is under your mouse.
@@ -719,6 +726,7 @@ local TOGGLES = {
   tooltip = { key = "tooltip", name = "tooltip" },
   missing = { key = "missing", name = "missing" },
   alerts = { key = "alerts", name = "alerts" },
+  forecast = { key = "forecast", name = "damage forecast", set = function(on) ns.SetForecast(on) end },
   mouseover = { key = "mouseover", name = "mouseover healing", set = function(on) ns.SetMouseover(on) end },
   forms = { key = "glowInForms", name = "glow while shapeshifted", set = function(on) ns.SetGlowInForms(on) end },
 }
@@ -732,6 +740,8 @@ local function PrintHelp()
     "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
     "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
+    "/dr forecast [on||off] - the glow counts the damage someone is about to take, judged by their last hits ("
+      .. OnOff(ns.db.forecast) .. ")",
     "/dr mouseover [on||off] - the glow follows the friend under your mouse, and the macros heal them ("
       .. OnOff(ns.db.mouseover) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
