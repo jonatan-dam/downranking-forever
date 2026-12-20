@@ -380,6 +380,8 @@ local function Answer(fn, ...)
   return value ~= false and value ~= 0
 end
 
+ns.Answer = Answer
+
 -- Whether your heals go to the friendly unit under your mouse: you said so
 -- (/dr mouseover, which also writes it into the macros), or the game's own
 -- mouseover casting is on and its key, if it has one, is held.
@@ -409,7 +411,8 @@ end
 -- else you, also with an enemy targeted. (The game's self-cast setting is not
 -- checked: in Forever it reads as off while heals still land on you.)
 local function TargetUnit()
-  if UnitExists("target") and UnitCanAssist("player", "target") and not UnitIsUnit("target", "player") then
+  if Answer(UnitExists, "target") and Answer(UnitCanAssist, "player", "target")
+      and not Answer(UnitIsUnit, "target", "player") then
     return "target"
   end
   return "player"
@@ -569,10 +572,14 @@ function ns.HealthCheck()
       parts[#parts + 1] = "max hidden by rule " .. Describe(secrets.ShouldUnitHealthMaxBeSecret, unit)
     end
     -- Whether the game shows who they are, not who: names stay out of the record.
-    for what, fn in pairs({ name = UnitName, GUID = UnitGUID }) do
-      local answer = Describe(fn, unit)
-      if answer ~= "secret" and answer ~= "missing" and answer ~= "nil" then answer = "readable" end
-      parts[#parts + 1] = what .. " " .. answer
+    for _, what in ipairs({ "UnitName", "UnitGUID" }) do
+      local answer = Describe(_G[what], unit)
+      if answer:find("^error: ") or answer == "secret check failed" then
+        answer = "refused"
+      elseif answer ~= "secret" and answer ~= "missing" and answer ~= "nil" then
+        answer = "readable"
+      end
+      parts[#parts + 1] = (what == "UnitName" and "name " or "GUID ") .. answer
     end
     lines[#lines + 1] = unit .. ": " .. table.concat(parts, ", ")
   end

@@ -411,7 +411,7 @@ end
 
 -- Your own heals over time the glow remembers, for when the game will not
 -- say (Forever hides most auras from addons in combat):
--- [spell] = { [person] = time it ends }. Filled from your casts and from
+-- [spell] = { [person] = { ends = , guid = theirs if known } }. Filled from your casts and from
 -- auras the game did show, with the time they end. A person is one of the
 -- keys of ns.PersonKeys, so yours on someone is still known after you target
 -- others and come back; a group heal's is kept under "group".
@@ -596,7 +596,11 @@ local function CastPerson(name)
     -- The game says whom you aimed at, yet may hide the names of units: then
     -- it is most likely the one you would heal now. Their keys are kept too.
     local keys, unit = { "name:" .. short }, ns.HealUnit()
-    if not unit or unit == "player" or ns.PersonName(unit) then return keys, "by name, no unit" end
+    -- Not with the mouse on someone else: a click or a macro may have aimed there.
+    if not unit or unit == "player" or ns.PersonName(unit)
+        or (ns.Answer(UnitExists, "mouseover") and not ns.Answer(UnitIsUnit, "mouseover", unit)) then
+      return keys, "by name, no unit"
+    end
     for _, key in ipairs(ns.PersonKeys(unit)) do keys[#keys + 1] = key end
     return keys, "by name and unit, whose name is hidden"
   end
@@ -842,6 +846,23 @@ local function PrepareGates(heals, kind)
   end
 end
 
+-- In a form the main bar shows other slots, so the buttons that will hold your
+-- heals when you shift out cannot be told: every button on screen gets gates.
+local function PrepareForShiftingOut()
+  if InCombatLockdown() or not Shapeshifted() then return end
+  local any, group = false, false
+  for _, rank in pairs(memory) do
+    any = true
+    if rank.spell.group then group = true end
+  end
+  for _, button in ipairs(any and buttons or {}) do
+    if Shown(button) then
+      if group then Gates.Get(button, "group") end
+      if ns.db.forecast then Gates.Get(button, "forecast") end
+    end
+  end
+end
+
 -- The recent hits on the unit you would heal, when the forecast is on.
 local function RecentHits(unit)
   if not unit or not ns.db.forecast then return nil end
@@ -1026,7 +1047,7 @@ local function UpdateNow()
   local heals, groupHeals = SplitHeals(all)
   local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
   diag.combat = okCombat and combat or "?"
-  -- In a form too, for when you shift out in a fight.
+  PrepareForShiftingOut()
   PrepareGates(groupHeals, "group")
   if ns.db.forecast then PrepareGates(heals, "forecast") end
   if not ns.db.glowInForms and Shapeshifted() then
@@ -1091,7 +1112,7 @@ local function UpdateNow()
   -- Someone under your mouse: the game tells neither their health changes
   -- nor when the mouse leaves them. And the damage to come fades with every
   -- second since the last hit.
-  if hits or ns.MouseDecides() or (watching and InCombat()) then
+  if next(heals) and (hits or ns.MouseDecides()) or (watching and InCombat()) then
     SetWatching(WATCH_SECONDS)
   else
     SetWatching(watching and REST_SECONDS or nil)

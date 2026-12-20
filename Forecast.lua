@@ -67,19 +67,19 @@ function Forecast.Weight(age, watched, cut)
   return math.exp(-age / tau) / tau / (1 - math.exp(-math.max(watched, least) / tau))
 end
 
--- The unit whose hits are known for this person. The party member they are
--- comes first: those hits go back further than your targeting them, and the
--- game reports none for "mouseover".
+-- The unit whose hits are known for this person: themselves or the party
+-- member they are, whichever goes back further. Those of your target begin
+-- when you target them, those of the party when it last changed, and the game
+-- reports none for "mouseover".
 local function Source(unit)
-  if unit ~= "player" then
-    for _, member in ipairs(GROUP) do
-      if hits[member] then
-        local ok, same = pcall(UnitIsUnit, unit, member)
-        if ok and ns.Readable(same) and same then return member end
-      end
+  local best = hits[unit] and unit
+  if unit == "player" then return best end
+  for _, member in ipairs(GROUP) do
+    if hits[member] and (not best or hits[member].since < hits[best].since) and ns.Answer(UnitIsUnit, unit, member) then
+      best = member
     end
   end
-  return hits[unit] and unit
+  return best
 end
 
 -- The recent hits on a unit: a list of { amount, weight }, newest last, with

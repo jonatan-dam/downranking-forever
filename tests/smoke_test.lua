@@ -1719,6 +1719,15 @@ do
     target("Bob")
     check(litButtons() == "1", "and no longer after a target change, got " .. litButtons())
     issecretvalue = nil
+    -- Not with the mouse on someone: they may be the one aimed at.
+    fresh()
+    local realExists, realSame = UnitExists, UnitIsUnit
+    UnitExists = function(unit) return unit == "mouseover" or realExists(unit) end
+    UnitIsUnit = function(one, other) return one ~= "mouseover" and realSame(one, other) end
+    issecretvalue = function(value) return value == "Anna" or value == "Player-1-Anna" end
+    cast("Dora", "k")()
+    check(litButtons() == "1", "aimed at someone under the mouse: your target still glows, got " .. litButtons())
+    UnitExists, UnitIsUnit, issecretvalue = realExists, realSame, nil
     -- Another spell lands with its ID hidden: Rejuvenation did not land again.
     fresh()
     cast("Anna", "h")()
@@ -2002,6 +2011,17 @@ do
   check(litButtons() == "3", "hit again, got " .. litButtons())
   eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
   check(litButtons() == "2", "a new target was not hit, got " .. litButtons())
+  -- Without a heal on the bars nothing is asked over and over.
+  do
+    local saved = { actions[1], actions[2], actions[3] }
+    actions[1], actions[2], actions[3] = nil, nil, nil
+    eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    hit("target", 100)
+    check(tick() == 0, "no heals on the bars: hits start no ticker")
+    actions[1], actions[2], actions[3] = saved[1], saved[2], saved[3]
+    eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    check(tick() == 1, "with them they do")
+  end
   for _ = 1, 20 do hit("target", 100) end
   check(#F.Recent("target") == F.MAX_HITS, "only the newest hits are kept")
   SlashCmdList.DOWNRANKFOREVER("forecast off")
@@ -2112,8 +2132,15 @@ do
   check(F.Recent("mouseover") and not F.Recent("target"), "the mouseover is known by the party member they are")
   UnitIsUnit = function(one, other) return one == "target" and other == "party2" end
   hit("party2", needle)
+  clock.now = clock.now + 1
   hit("target", needle)
   check(#F.Recent("target") == 2, "a new target in your party keeps the hits from before")
+  clock.now = clock.now + 1
+  eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
+  hit("target", needle)
+  hit("party2", needle)
+  check(#F.Recent("target") == 2, "and a change of the party does not lose your target's")
+  F.Forget("party2")
   F.Forget("target")
   UnitIsUnit = realIsUnit
   eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
@@ -2416,6 +2443,25 @@ do
   world.combat, world.form = false, 1
   eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
   check(litButtons() == "", "back in the form, hidden again, got " .. litButtons())
+
+  -- In a form a button may show an empty slot that holds a heal once you
+  -- shift out, and gates cannot be made in a fight: it gets them now.
+  function UnitHealthMissing() return 0 end
+  local paged = NewObject("CheckButton", "ActionButton6")
+  paged.action = 6
+  local function gateInCombat()
+    world.combat = true
+    local gate = ns.Gates.Get(paged, "forecast")
+    world.combat = false
+    return gate
+  end
+  world.form = nil
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(not gateInCombat(), "out of a form an empty button needs no forecast gate")
+  world.form = 1
+  ns.Glow.Request()
+  check(gateInCombat(), "in a form it gets one")
+  paged.shown, UnitHealthMissing = false, nil
 end
 local formsBox = frame.helperDropdown.menuEntries[5]
 check(formsBox.checkbox and not formsBox.isSelected(), "the helper dropdown has the forms checkbox, unticked")
