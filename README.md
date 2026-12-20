@@ -2,7 +2,7 @@
 
 A World of Warcraft: Forever addon that shows which rank of each heal and nuke is best for your mana and which is best per second (DPS or HPS), at your level and with your gear. It accounts for Forever's penalty on old ranks.
 
-For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the spell data from the game client itself (build 1.60.1.70959) and the penalty rule from the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro.
+For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the spell data from the game client itself (build 1.60.1.71542) and the penalty rule from the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro.
 
 ## What it does
 
@@ -155,7 +155,7 @@ All numbers in `Data.lua` come from the WoW Forever client's own spell tables (D
 To refresh the data after a game update, use the new build number (shown on the login screen and on wago.tools):
 
 ```
-node tools/extract-db2.js 1.60.1.70959 tools/db2 tools/forever.json
+node tools/extract-db2.js 1.60.1.71542 tools/db2 tools/forever.json
 node tools/gen-lua.js tools/forever.json Data.lua
 ```
 

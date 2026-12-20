@@ -2,6 +2,10 @@
 
 The newest version comes first. The packager uploads this file as the release notes on CurseForge.
 
+## 1.1.0
+
+- **Spell data** from the current game build (1.60.1.71542). Power Word: Shield absorbs more at every rank up to 9 (30% at ranks 1 to 6), Drain Life deals more at ranks 1 to 5, and Riptide's heal over time gets twice as much from your spell power.
+
 ## 1.0.1
 
 - **Glow on bars** now lights when you target a party member, not only for heals on yourself. Forever hides a party member's maximum health from addons as well as their current health, so the glow had nothing to go on. Now the game compares the hidden missing health with each rank itself.

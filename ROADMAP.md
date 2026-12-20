@@ -8,7 +8,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 
 | # | Item | Branch | Status |
 | --- | --- | --- | --- |
-| 1 | Spell data for the installed game build | `data/build-71542` | planned |
+| 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
 | 2 | Group heals in the glow | `fix/glow-group-heals` | planned |
 | 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | planned |
 | 4 | A minimum before glowing | `feature/glow-minimum` | planned |
@@ -19,7 +19,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 
 ### 1. Spell data for the installed game build
 
-`Data.lua` comes from build 1.60.1.70959; the installed game is 1.60.1.71542. Refresh it, and note which ranks changed. The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
+`Data.lua` came from build 1.60.1.70959; the installed game is 1.60.1.71542. Refreshed: 17 of 424 ranks changed (Power Word: Shield 1 to 9, Drain Life 1 to 5, Riptide 1 to 3). The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
 
 ### 2. Group heals in the glow
 
