@@ -15,7 +15,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
 | 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
 | 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
-| 8 | A settings page | `feature/settings-page` | planned |
+| 8 | A settings page | `feature/settings-page` | needs in-game check |
 
 ### 1. Spell data for the installed game build
 
@@ -52,7 +52,7 @@ Choose the rank that covers the missing health plus the damage that will land wh
 
 ### 8. A settings page
 
-A page in the game's Settings window for what is now only slash commands, including the new settings above.
+A page in the game's Options window (AddOns) for what was only slash commands, with the new settings above. To check in game: the sliders, the dropdown and the section titles, which no installed Forever addon uses. `/dr options` names any the client refused.
 
 ## Waiting
 

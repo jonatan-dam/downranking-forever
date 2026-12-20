@@ -18,4 +18,5 @@ Gates.lua
 Forecast.lua
 Glow.lua
 Macros.lua
+Settings.lua
 Probe.lua

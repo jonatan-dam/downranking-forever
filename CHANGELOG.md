@@ -11,6 +11,8 @@ The newest version comes first. The packager uploads this file as the release no
 - **Ranks you cannot cast** no longer glow: without the mana for a rank, the biggest one you can afford is considered instead, and a heal on cooldown waits until it is ready.
 - **Mouseover healing**: `/dr mouseover on` makes the glow follow the friend under your mouse, and the DR macros heal them first, falling back to your target or yourself. The glow also follows the game's own mouseover casting when that is on.
 - **Damage forecast**: the glow now counts the damage someone is about to take while you cast, judged by the hits they took in the last seconds, with the newest counting most. Someone being beaten on gets a bigger rank than someone with the same wound and no attacker. `/dr forecast off` goes back to the missing health alone.
+- **Settings page**: the addon's options are now in the game's Options window, under AddOns. `/dr options` or the **Settings** button in the `/dr` window opens it. The slash commands still work.
+- After updating, restart the game fully: a `/reload` does not load the addon's new files.
 
 ## 1.0.1
 

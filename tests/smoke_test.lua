@@ -387,6 +387,45 @@ function DeleteMacro(index)
 end
 function PickupMacro(index) log("pickup macro " .. index) end
 
+-- The game's Settings window. page.items is what the addon put on its page.
+local page = { items = {}, buttons = {}, titles = {} }
+Settings = {
+  VarType = { Boolean = "boolean", Number = "number", String = "string" },
+  RegisterVerticalLayoutCategory = function(name)
+    page.name = name
+    return { GetID = function() return 77 end },
+      { AddInitializer = function(_, item) table.insert(item.click and page.buttons or page.titles, item) end }
+  end,
+  RegisterProxySetting = function(category, variable, varType, name, default, get, set)
+    assert(category:GetID() == 77 and variable:find("^DOWNRANKFOREVER_[%u]+$"), "a setting's category and variable")
+    assert(type(default) == varType and type(get()) == varType, variable .. ": default and value are a " .. varType)
+    return { variable = variable, name = name, default = default, get = get, set = set }
+  end,
+  CreateCheckbox = function(_, setting, tip) page.items[setting.variable] = { setting = setting, tip = tip } end,
+  CreateSliderOptions = function(low, high, step)
+    return { low = low, high = high, step = step, SetLabelFormatter = function(self, _, fn) self.format = fn end }
+  end,
+  CreateSlider = function(_, setting, options, tip)
+    page.items[setting.variable] = { setting = setting, options = options, tip = tip }
+  end,
+  CreateControlTextContainer = function()
+    local data = {}
+    return { Add = function(_, value, label) data[#data + 1] = { value = value, label = label } end,
+      GetData = function() return data end }
+  end,
+  CreateDropdown = function(_, setting, options, tip)
+    page.items[setting.variable] = { setting = setting, choices = options(), tip = tip }
+  end,
+  RegisterAddOnCategory = function() page.registered = (page.registered or 0) + 1 end,
+  OpenToCategory = function(id) page.opened = id end,
+}
+MinimalSliderWithSteppersMixin = { Label = { Right = 2 } }
+function CreateSettingsButtonInitializer(name, text, click, tip, searchTags)
+  assert(searchTags == false, "a button with search tags taints the game's options search")
+  return { name = name, text = text, click = click, tip = tip }
+end
+function CreateSettingsListSectionHeaderInitializer(title) return { title = title } end
+
 ---------------------------------------------------------------------------
 -- Load the addon
 ---------------------------------------------------------------------------
@@ -398,9 +437,10 @@ if io and io.lines then
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
   files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Gates.lua", "Forecast.lua", "Glow.lua", "Macros.lua",
+    "Settings.lua",
     "Probe.lua" }
 end
-assert(#files == 11, "expected 11 files in the toc")
+assert(#files == 12, "expected 12 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -1992,6 +2032,64 @@ do
   world.combat, world.health = false, 740
   eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
   check(litButtons() == "2", "readable again, got " .. litButtons())
+end
+
+-- The settings page: every option shows its value and changes it.
+do
+  check(page.name == "Downrank Forever" and page.registered == 1 and #page.titles == 3, "the page is registered once")
+  local function item(key) return page.items["DOWNRANKFOREVER_" .. key:upper()] end
+  for _, key in ipairs({ "mouseover", "forecast", "glowInForms", "tooltip", "alerts", "gameNumbers" }) do
+    local option = item(key)
+    check(option and #option.tip > 20, key .. " is on the page, with a tooltip")
+    local before = ns.db[key]
+    check(option.setting.get() == before, key .. " shows its value")
+    option.setting.set(not before)
+    check(ns.db[key] == not before and option.setting.get() == not before, key .. " is changed")
+    option.setting.set(before)
+  end
+  check(item("rankMode").setting.get() == true, "ranks are from your spellbook")
+  item("rankMode").setting.set(false)
+  check(ns.db.rankMode == "level", "or every rank by level")
+  item("rankMode").setting.set(true)
+  item("glowMinimum").setting.set(34.9999996)
+  check(ns.db.glowMinimum == 35 and item("glowMinimum").options.format(34.9999996) == "35%", "a slider's value is made whole")
+  item("glowMinimum").setting.set(0)
+  item("glowGroup").setting.set(4)
+  check(ns.db.glowGroup == 4 and item("glowGroup").options.low == 2 and item("glowGroup").options.high == 5, "the group slider")
+  item("glowGroup").setting.set(3)
+  local helper, mode = item("helper"), ns.db.helper
+  check(#helper.choices == 4 and helper.setting.get() == mode, "the helpers are a dropdown")
+  helper.setting.set("off")
+  check(ns.db.helper == "off" and litButtons() == "", "no helpers: the glow is off")
+  helper.setting.set(mode)
+  check(litButtons() == "2", "and back on, got " .. litButtons())
+
+  DownrankForeverFrame:Hide()
+  page.buttons[1].click()
+  check(DownrankForeverFrame:IsShown(), "its button opens the rank table")
+  DownrankForeverFrame.optionsButton:Fire("OnClick")
+  check(page.opened == 77 and not DownrankForeverFrame:IsShown(), "the window's button opens the page")
+  page.opened = nil
+  SlashCmdList.DOWNRANKFOREVER("options")
+  check(page.opened == 77, "/dr options opens it")
+  page.opened, world.combat, output = nil, true, {}
+  SlashCmdList.DOWNRANKFOREVER("options")
+  check(not page.opened and logged("open out of combat"), "not in combat")
+  world.combat = false
+
+  -- A client without sliders: the other options are still there, and it says so.
+  local realSlider = Settings.CreateSlider
+  Settings.CreateSlider = nil
+  page.items = {}
+  local other = setmetatable({}, { __index = ns })
+  assert(loadfile("Settings.lua"))(ADDON, other)
+  other.SettingsPage.Register()
+  check(item("forecast") and item("helper") and not item("glowMinimum"), "options the client lacks are left out")
+  output = {}
+  other.SettingsPage.Open()
+  check(logged("not on the settings page on this client: Glow when this much of a heal lands, People hurt"), "and named")
+  Settings.CreateSlider = realSlider
+  SlashCmdList.DOWNRANKFOREVER("") -- the window is open again for the tests below
 end
 
 -- A group heal glows by how many of your group are hurt, not by one person.

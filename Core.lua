@@ -16,6 +16,8 @@ local DEFAULTS = {
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
 
+ns.DEFAULTS = DEFAULTS
+
 -- The helpers that pick a rank for you, in the order the window lists them.
 ns.HELPER_MODES = {
   { key = "glow", label = "Glow on bars" },
@@ -65,15 +67,29 @@ end
 -- The percent of a heal that must land before its rank glows: 0 glows at any
 -- missing health, 100 never overheals.
 function ns.SetGlowMinimum(percent)
-  ns.db.glowMinimum = math.max(0, math.min(100, math.floor(percent)))
+  ns.db.glowMinimum = math.max(0, math.min(100, ns.Round(percent)))
   if ns.Glow then ns.Glow.Request() end
 end
 
 -- How many of your group must be hurt before a group heal glows.
 ns.GROUP_MIN, ns.GROUP_MAX = 2, 5
 function ns.SetGlowGroup(count)
-  ns.db.glowGroup = math.max(ns.GROUP_MIN, math.min(ns.GROUP_MAX, math.floor(count)))
+  ns.db.glowGroup = math.max(ns.GROUP_MIN, math.min(ns.GROUP_MAX, ns.Round(count)))
   if ns.Glow then ns.Glow.Request() end
+end
+
+-- Which ranks count: "known", from your spellbook, or "level", all up to yours.
+function ns.SetRankMode(mode)
+  ns.db.rankMode = mode
+  ns.RefreshHelpers()
+  ns.UI.Refresh()
+end
+
+-- Whether amounts come from the game, or from the addon's data.
+function ns.SetGameNumbers(on)
+  ns.db.gameNumbers = on and true or false
+  ns.RefreshHelpers()
+  ns.UI.Refresh()
 end
 
 function ns.SetHelper(mode)
@@ -736,6 +752,7 @@ local function PrintHelp()
   local lines = {
     "/dr - open the rank table",
     "/dr <spell name> - open the table on that spell, e.g. /dr healing wave",
+    "/dr options - open the settings page",
     "/dr check - list fading ranks on your action bars",
     "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
     "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
@@ -762,7 +779,7 @@ local function PrintHelp()
   for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
 end
 
-local RESTART = "restart the game fully to load the one-button helpers: a /reload does not load new addon files."
+local RESTART = "restart the game fully to load all of the addon: a /reload does not load new addon files."
 
 function ns.PrintHelperStatus()
   if not ns.HelpersLoaded() then
@@ -787,6 +804,8 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     ns.UI.Toggle()
   elseif cmd == "help" then
     PrintHelp()
+  elseif cmd == "options" or cmd == "settings" or cmd == "config" then
+    if ns.SettingsPage then ns.SettingsPage.Open() else ns.Print(RESTART) end
   elseif TOGGLES[cmd] then
     local toggle = TOGGLES[cmd]
     local value
@@ -821,10 +840,8 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       ns.Print("usage: /dr mode known||level (now " .. ns.db.rankMode .. ")")
       return
     end
-    ns.db.rankMode = arg
+    ns.SetRankMode(arg)
     ns.Print("ranks counted: " .. (arg == "known" and "from your spellbook" or "every rank up to your level"))
-    ns.RefreshHelpers()
-    ns.UI.Refresh()
   elseif cmd == "check" then
     ns.ScanActionBars(nil, true)
   elseif cmd == "numbers" then
@@ -832,12 +849,10 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       ns.Print("usage: /dr numbers game||data (now " .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")")
       return
     end
-    ns.db.gameNumbers = arg == "game"
+    ns.SetGameNumbers(arg == "game")
     ns.Print("numbers " .. (arg == "game"
       and "from the game's own tooltips where it gives them"
       or "estimated from the addon's data"))
-    ns.RefreshHelpers()
-    ns.UI.Refresh()
   elseif cmd == "helper" then
     local valid = false
     for _, mode in ipairs(ns.HELPER_MODES) do

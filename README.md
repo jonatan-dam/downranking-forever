@@ -59,12 +59,17 @@ so that you have `...\AddOns\DownrankForever\DownrankForever.toc`, then restart 
 
 From source: the repository root is the addon folder. Clone or link it as `AddOns\DownrankForever` (the folder must be named `DownrankForever`); `tools/` and `tests/` are left out of releases.
 
+## Settings
+
+The addon's options are in the game's Options window, under AddOns. `/dr options` opens them out of combat, and so does the **Settings** button in the `/dr` window. Each one is also a command.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `/dr` | open or close the rank table |
 | `/dr <spell>` | open the table on a spell, e.g. `/dr healing wave` |
+| `/dr options` | open the settings page |
 | `/dr help` | list the commands and your settings |
 | `/dr check` | list fading ranks on your action bars |
 | `/dr tooltip` / `/dr tooltip on` / `off` | toggle the tooltip block, or turn it on or off |
@@ -135,6 +140,7 @@ Gates.lua                    glows the game shows itself from health it hides
 Forecast.lua                 how much damage someone will take while your heal is on its way
 Glow.lua                     lights up the action button holding the rank to cast
 Macros.lua                   modifier macros kept up to date (DR <spell>)
+Settings.lua                 the page in the game's Options window
 Probe.lua                    /dr probe
 tools/spells.json            which spell IDs make up each spell, by class (maintained by hand)
 tools/extract-db2.js         reads the client's spell tables into tools/forever.json

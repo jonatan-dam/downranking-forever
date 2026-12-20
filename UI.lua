@@ -304,6 +304,18 @@ local function CreateMainFrame()
   title:SetPoint("TOP", 0, -18)
   title:SetText("Downrank Forever")
 
+  if ns.SettingsPage then
+    local options = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    options:SetSize(80, 22)
+    options:SetPoint("TOPLEFT", LIST_X, -16)
+    options:SetText("Settings")
+    options:SetScript("OnClick", function()
+      if not InCombatLockdown() then f:Hide() end
+      ns.SettingsPage.Open()
+    end)
+    f.optionsButton = options
+  end
+
   -- Controls: class, level, spell power.
   -- The class dropdown uses the client's menu system, as Questie and
   -- Auctionator do in Forever. Each class is a radio entry; the dropdown shows
@@ -575,6 +587,11 @@ end
 function UI.Toggle()
   if not frame then frame = CreateMainFrame() end
   frame:SetShown(not frame:IsShown())
+end
+
+function UI.Show()
+  if not frame then frame = CreateMainFrame() end
+  frame:Show()
 end
 
 function UI.Open(spell)
