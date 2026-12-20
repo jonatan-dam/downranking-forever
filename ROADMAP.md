@@ -12,7 +12,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
 | 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | needs in-game check |
 | 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
-| 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
+| 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
 | 6 | Mouseover healing | `feature/mouseover` | planned |
 | 7 | Predict incoming damage | `feature/damage-forecast` | planned |
 | 8 | A settings page | `feature/settings-page` | planned |
@@ -35,7 +35,7 @@ The smallest rank pulsed at 1 missing health. Now every rank waits until a share
 
 ### 5. Skip ranks you cannot cast
 
-Do not light a rank you lack the mana for, or one that is on cooldown.
+Ranks you lack the mana for, or that are on cooldown, do not glow. To check in game: whether the game still says so in combat (the "not castable" part of `/dr health`). If it hides it, every rank counts as castable.
 
 ### 6. Mouseover healing
 

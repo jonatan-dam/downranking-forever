@@ -166,6 +166,42 @@ function ns.GameCastTime(id)
   end
 end
 
+-- Why you cannot cast a spell right now: "mana", or "cooldown" and the time
+-- it ends. Nil when you can, or when the game does not say: what it hides is
+-- never taken for a no. Last, true when it hid an answer.
+function ns.CastBlock(id)
+  local hidden = false
+  local function ask(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, first, second = pcall(fn, ...)
+    if not ok then return nil end
+    if not (ns.Readable(first) and ns.Readable(second)) then
+      hidden = true
+      return nil
+    end
+    return first, second
+  end
+
+  local _, noMana = ask(C_Spell and C_Spell.IsSpellUsable or IsUsableSpell, id)
+  if noMana == nil then
+    local mana = ask(UnitPower, "player", 0)
+    local cost = ns.GameManaCost(id)
+    noMana = type(mana) == "number" and cost ~= nil and cost > mana
+  end
+  if noMana and noMana ~= 0 then return "mana", nil, hidden end
+
+  local info = ask(C_Spell and C_Spell.GetSpellCooldown, id)
+  if type(info) == "table" then
+    local start, duration = info.startTime, info.duration
+    if not (ns.Readable(start) and ns.Readable(duration)) then
+      hidden = true
+    elseif type(start) == "number" and type(duration) == "number" and start > 0 and duration > ns.GCD then
+      return "cooldown", start + duration, hidden -- anything shorter is the global cooldown
+    end
+  end
+  return nil, nil, hidden
+end
+
 ---------------------------------------------------------------------------
 -- Evaluating a rank with the game's numbers
 ---------------------------------------------------------------------------

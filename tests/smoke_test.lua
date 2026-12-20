@@ -1734,6 +1734,59 @@ do
   at(260)
 end
 
+-- Ranks you cannot cast now do not glow. Bars: rank 1, rank 3, rank 5.
+do
+  local noMana, cooldowns, calls = {}, {}, 0
+  C_Spell.IsSpellUsable = function(id)
+    calls = calls + 1
+    return not noMana[id], noMana[id] == true
+  end
+  C_Spell.GetSpellCooldown = function(id) return cooldowns[id] or { startTime = 0, duration = 0 } end
+  world.health = 300 -- missing 700: the biggest
+  ns.Glow.Request()
+  check(litButtons() == "3" and calls == 3, "each rank is asked about once an update, got " .. litButtons() .. ", " .. calls)
+  noMana[hw5.id] = true
+  eventFrame:Fire("OnEvent", "SPELL_UPDATE_USABLE")
+  check(litButtons() == "2", "no mana for rank 5: rank 3 is the biggest you can cast, got " .. litButtons())
+  check(ns.Glow.DebugText():find("not castable: 1 ranks without the mana, 0 on cooldown;"), "the record counts it, got "
+    .. ns.Glow.DebugText())
+  noMana[hw1.id], noMana[hw3.id] = true, true
+  ns.Glow.Request()
+  check(litButtons() == "", "no mana for any: nothing glows, got " .. litButtons())
+  noMana = {}
+  clock.now = 2000
+  cooldowns[hw5.id] = { startTime = 1999, duration = 1.5 }
+  ns.Glow.Request()
+  check(litButtons() == "3", "the global cooldown is not a cooldown, got " .. litButtons())
+  cooldowns[hw5.id] = { startTime = 1999, duration = 6 }
+  timers.queue = true
+  eventFrame:Fire("OnEvent", "SPELL_UPDATE_COOLDOWN")
+  flushTimers()
+  check(litButtons() == "2", "on cooldown: the next rank, got " .. litButtons())
+  cooldowns[hw5.id] = nil
+  -- What the game hides or refuses is not taken for a no.
+  issecretvalue = function(value) return value == "hidden" end
+  C_Spell.IsSpellUsable = function() return "hidden", "hidden" end
+  C_Spell.GetSpellCooldown = function() return { startTime = "hidden", duration = "hidden" } end
+  ns.Glow.Request()
+  check(litButtons() == "3" and ns.Glow.DebugText():find("0 on cooldown, some hidden by the game;"),
+    "hidden answers: it glows as before, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  -- Hidden there, but your own mana is readable: that is compared instead.
+  function UnitPower(unit, kind) return unit == "player" and kind == 0 and 100 or 0 end
+  ns.Glow.Request()
+  check(litButtons() == "2", "100 mana pays for rank 3 but not rank 5, got " .. litButtons())
+  UnitPower = function() return "hidden" end
+  ns.Glow.Request()
+  check(litButtons() == "3", "hidden mana too: it glows as before, got " .. litButtons())
+  UnitPower, issecretvalue = nil, nil
+  C_Spell.IsSpellUsable = function() error("not now") end
+  ns.Glow.Request()
+  check(litButtons() == "3", "a refused answer: it glows as before, got " .. litButtons())
+  C_Spell.IsSpellUsable, C_Spell.GetSpellCooldown = nil, nil
+  world.health = 740
+  ns.Glow.Request()
+end
+
 -- A group heal glows by how many of your group are hurt, not by one person.
 do
   local realClass, realSpell = ns.playerClass, C_Spell.IsSpellInRange

@@ -109,6 +109,8 @@ local function Shown(button)
   return ok and ns.Readable(shown) and shown == true
 end
 
+local function Now() return GetTime and GetTime() or 0 end
+
 local function InCombat()
   local ok, combat = pcall(InCombatLockdown)
   return ok and ns.Readable(combat) and combat == true
@@ -340,7 +342,38 @@ local function HealsOnBars()
   return found, count
 end
 
--- The ranks you placed that can be picked: trained, and healing something.
+-- Whether you could cast a rank now: not without the mana, nor on cooldown.
+-- Asked once per rank and update. What the game hides counts as castable.
+local castable = {}    -- [rank] = true or false, for this update
+local wakeups = {}     -- [spell] = the cooldown's end an update is asked for
+local blocked = { mana = 0, cooldown = 0, hidden = false }
+
+local function ForgetCastable()
+  wipe(castable)
+  blocked.mana, blocked.cooldown, blocked.hidden = 0, 0, false
+end
+
+local function Castable(rank)
+  if castable[rank] ~= nil then return castable[rank] end
+  local why, ends, hidden = nil, nil, false
+  if rank.id then why, ends, hidden = ns.CastBlock(rank.id) end
+  castable[rank] = why == nil
+  if why then blocked[why] = blocked[why] + 1 end
+  if hidden then blocked.hidden = true end
+  if ends and wakeups[rank.spell] ~= ends then
+    wakeups[rank.spell] = ends
+    C_Timer.After(math.max(0, ends - Now()) + 0.05, Glow.Request)
+  end
+  return castable[rank]
+end
+
+local function CastableText()
+  return ("%d ranks without the mana, %d on cooldown%s"):format(blocked.mana, blocked.cooldown,
+    blocked.hidden and ", some hidden by the game" or "")
+end
+
+-- The ranks you placed that can be picked: trained, castable now, and healing
+-- something.
 -- A heal with a heal over time on top (Regrowth) counts its direct heal, a
 -- pure heal over time its whole total (ns.CoverAmount). Channelled heals
 -- (Tranquility) are left out: they heal the whole group for a long cast,
@@ -352,7 +385,7 @@ local function Candidates(analysis, ranks, hotRunning)
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
     if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0
-        and not (hotRunning and res.instantLow == nil) then
+        and Castable(rank) and not (hotRunning and res.instantLow == nil) then
       list[#list + 1] = res
     end
   end
@@ -377,8 +410,6 @@ end
 -- keys of ns.PersonKeys, so yours on someone is still known after you target
 -- others and come back; a group heal's is kept under "group".
 local remembered = {}
-
-local function Now() return GetTime and GetTime() or 0 end
 
 local function Field(t, key) return t[key] end -- for pcall, without a closure per aura
 
@@ -909,6 +940,7 @@ local function UpdateNow()
   end
   -- The bars are scanned in a form too: the slot memory stays current for
   -- when you shift out in a fight, and /dr health counts the ranks.
+  ForgetCastable()
   local all, count = HealsOnBars()
   local heals, groupHeals = SplitHeals(all)
   local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
@@ -1044,9 +1076,9 @@ end
 -- One line on what the glow last decided and what the game refused.
 function Glow.DebugText()
   if not ns.HelperOn("glow") then diag.mode = "off" end
-  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates, your heals over time running: %s; group heals: %s; since login"
+  return ("glow: %s, unit %s (%s), max health %s, in combat %s, %d buttons on curves, %d on gates, your heals over time running: %s; group heals: %s; not castable: %s; since login"
     .. " %d curve and %d brightness refusals, %d gate refusals, %d buttons without an overlay%s%s"):format(
-    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated, diag.hots, diag.group,
+    diag.mode, diag.unit, diag.reason, diag.maxHealth, diag.combat, lastCounts.curved, lastCounts.gated, diag.hots, diag.group, CastableText(),
     diag.curveRefusals, diag.alphaRefusals, diag.gateRefusals, diag.noOverlay,
     diag.lastRefusal and ("; last: " .. diag.lastRefusal) or "",
     diag.lastError and ("; last error: " .. diag.lastError) or "")
@@ -1183,6 +1215,9 @@ for _, event in ipairs({
 }) do
   ns.OnEvent(event, Glow.Request)
 end
+-- Whether you can cast a rank: your mana and cooldowns.
+ns.OnEvent("SPELL_UPDATE_USABLE", Glow.Request)
+ns.OnEvent("SPELL_UPDATE_COOLDOWN", Glow.Request)
 -- Health of you and your target. With curves the game gives each button its
 -- brightness at the moment of asking, so every change asks again. On clients
 -- that send unit events for every unit, the rest are ignored.

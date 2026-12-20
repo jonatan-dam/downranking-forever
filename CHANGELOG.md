@@ -8,6 +8,7 @@ The newest version comes first. The packager uploads this file as the release no
 - **Group heals in the glow**: Wild Growth, Prayer of Healing and Chain Heal no longer glow for one person's missing health. They glow when at least three of your group are each hurt enough for it. `/dr group 2` to `5` changes how many.
 - **Rejuvenation and Renew while yours is ticking**: the glow now remembers who you cast them on, by name, instead of "your target". So it still knows after you target someone else and come back, and when you change target before the cast lands. This is meant to stop them glowing again in combat, where Forever hides the aura.
 - **A minimum before glowing**: a rank now waits until at least half of it would land, so a scratch no longer lights the smallest rank, and a slightly bigger wound no longer jumps to a rank that mostly overheals. `/dr minimum 0` to `100` sets the percentage; 0 is how it was.
+- **Ranks you cannot cast** no longer glow: without the mana for a rank, the biggest one you can afford is considered instead, and a heal on cooldown waits until it is ready.
 
 ## 1.0.1
 
