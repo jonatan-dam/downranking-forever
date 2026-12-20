@@ -1595,6 +1595,91 @@ do
   world.combat = false
   ns.Glow.ForgetHotsForTest()
 
+  -- With names, your heal over time is remembered on the person, not on "target".
+  do
+    local names = { player = "Me", target = "Anna" }
+    function UnitName(unit) return names[unit] end
+    function UnitGUID(unit) return names[unit] and "Player-1-" .. names[unit] end
+    local function target(name)
+      names.target = name
+      eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+    end
+    local function cast(name, id, landedID)
+      eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SENT", "player", name, "cast-" .. id, 1058)
+      return function() eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-" .. id, landedID or 1058) end
+    end
+    local function fresh()
+      ns.Glow.ForgetHotsForTest()
+      target("Anna")
+      check(litButtons() == "1", "Anna has none of yours: it glows, got " .. litButtons())
+    end
+    auras.target, world.combat, clock.now = nil, true, 1000
+    target("Anna")
+    cast("Anna", "a")()
+    check(litButtons() == "", "cast on Anna: it does not glow, got " .. litButtons())
+    target("Bob")
+    check(litButtons() == "1", "Bob has none: it glows, got " .. litButtons())
+    target("Anna")
+    check(litButtons() == "", "back to Anna: hers is still known, got " .. litButtons())
+    check(table.concat(ns.Glow.BarLines(), "\n"):find("last heal over time cast: Rejuvenation rank 2, 0 s ago, by name; the game showed its spell ID,"
+      .. " showed its cast ID, and said when it was sent"), "/dr health tells how the cast was seen, got "
+      .. table.concat(ns.Glow.BarLines(), "\n"))
+    -- Only one of name and GUID readable in the fight is enough.
+    local realGUID = UnitGUID
+    UnitGUID = function() return "hidden GUID" end
+    issecretvalue = function(value) return value == "hidden GUID" end
+    ns.Glow.Request()
+    check(litButtons() == "", "a hidden GUID: the name still tells, got " .. litButtons())
+    UnitGUID = realGUID
+    issecretvalue = function(value) return value == "Anna" end
+    ns.Glow.Request()
+    check(litButtons() == "", "a hidden name: the GUID still tells, got " .. litButtons())
+    issecretvalue = nil
+    -- The target changes between the button press and the landing.
+    fresh()
+    local land = cast("Anna", "b")
+    target("Bob")
+    land()
+    check(litButtons() == "1", "it landed on Anna, so Bob still glows, got " .. litButtons())
+    target("Anna")
+    check(litButtons() == "", "and Anna does not, got " .. litButtons())
+    -- A cast on yourself while Anna is targeted, and on someone who is no unit.
+    fresh()
+    cast("Me", "c")()
+    check(litButtons() == "1", "cast on yourself: Anna still glows, got " .. litButtons())
+    cast("Carl-Realm", "d")()
+    target("Carl")
+    check(litButtons() == "", "cast on Carl by a macro, then targeted, got " .. litButtons())
+    -- The landing hides its spell ID, or also its cast ID: what was sent tells.
+    for _, hide in ipairs({ { [7777] = true }, { [7777] = true, ["cast-e"] = true } }) do
+      fresh()
+      issecretvalue = function(value) return hide[value] == true end
+      cast("Anna", "e", 7777)()
+      check(litButtons() == "", "a hidden spell ID: the sent cast tells, got " .. litButtons())
+      issecretvalue = nil
+    end
+    -- The name hidden: whoever the heal lands on now.
+    fresh()
+    issecretvalue = function(value) return value == "hidden name" end
+    cast("hidden name", "f")()
+    check(litButtons() == "", "a hidden target name: your target, got " .. litButtons())
+    issecretvalue = nil
+    -- Auras can be hidden outside your own fight: "no" is then not believed.
+    world.combat = false
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    ns.Glow.Request()
+    check(litButtons() == "", "auras hidden out of combat: still remembered, got " .. litButtons())
+    output = {}
+    SlashCmdList.DOWNRANKFOREVER("health")
+    check(logged("auras hidden by rule: all true, Rejuvenation missing"), "/dr health lists which auras are hidden")
+    C_Secrets = nil
+    ns.Glow.Request()
+    check(litButtons() == "1", "shown again: the game's no is believed, got " .. litButtons())
+    ns.db.healthChecks = nil
+    ns.Glow.ForgetHotsForTest()
+    UnitName, UnitGUID = nil, nil
+  end
+
   C_UnitAuras, ns.playerClass = nil, realClass
   knownIDs[774], knownIDs[1058] = nil, nil
   ns.RefreshKnown()

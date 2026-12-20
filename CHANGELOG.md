@@ -6,6 +6,7 @@ The newest version comes first. The packager uploads this file as the release no
 
 - **Spell data** from the current game build (1.60.1.71542). Power Word: Shield absorbs more at every rank up to 9 (30% at ranks 1 to 6), Drain Life deals more at ranks 1 to 5, and Riptide's heal over time gets twice as much from your spell power.
 - **Group heals in the glow**: Wild Growth, Prayer of Healing and Chain Heal no longer glow for one person's missing health. They glow when at least three of your group are each hurt enough for all of the heal to land. `/dr group 2` to `5` changes how many.
+- **Rejuvenation and Renew while yours is ticking**: the glow now remembers who you cast them on, by name, instead of "your target". So it still knows after you target someone else and come back, and when you change target before the cast lands. This is meant to stop them glowing again in combat, where Forever hides the aura.
 
 ## 1.0.1
 

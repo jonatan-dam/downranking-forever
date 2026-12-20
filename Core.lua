@@ -345,6 +345,12 @@ local function HealUnit()
   return "player", true
 end
 
+-- The unit your heal would land on now, whatever its health, or nil.
+function ns.HealUnit()
+  local ok, unit = pcall(HealUnit)
+  return ok and unit or nil
+end
+
 -- The unit your heal would land on ("player" or "target") and how much
 -- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
@@ -390,6 +396,28 @@ local function Answer(fn, ...)
   local ok, value = pcall(fn, ...)
   if not ok or not ns.Readable(value) or value == nil then return nil end
   return value ~= false and value ~= 0
+end
+
+-- What tells a person apart, whatever unit they are now: a list of keys, any
+-- of which may match later. You are "player". Others go by GUID and by name;
+-- the game may show one now and hide it in a fight, so both are kept. With
+-- both hidden, only the unit itself is left, good until it changes.
+function ns.PersonKeys(unit)
+  if unit == "player" or Answer(UnitIsUnit, unit, "player") then return { "player" } end
+  local keys = {}
+  local ok, guid = pcall(UnitGUID, unit)
+  if ok and ns.Readable(guid) and type(guid) == "string" then keys[#keys + 1] = "guid:" .. guid end
+  local name = ns.PersonName(unit)
+  if name then keys[#keys + 1] = "name:" .. name end
+  if #keys == 0 then keys[1] = unit end
+  return keys
+end
+
+-- A unit's name without its realm, or nil when the game hides it.
+function ns.PersonName(unit)
+  if type(UnitName) ~= "function" then return nil end
+  local ok, name = pcall(UnitName, unit)
+  if ok and ns.Readable(name) and type(name) == "string" and name ~= "" then return name end
 end
 
 -- The people a group heal can land on: you and your party, living and not
@@ -455,6 +483,16 @@ function ns.HealthCheck()
       parts[#parts + 1] = "max hidden by rule " .. Describe(secrets.ShouldUnitHealthMaxBeSecret, unit)
     end
     lines[#lines + 1] = unit .. ": " .. table.concat(parts, ", ")
+  end
+  if secrets then
+    local parts = { "auras hidden by rule: all " .. Describe(secrets.ShouldAurasBeSecret) }
+    for _, spell in ipairs(ns.Spells[ns.playerClass or ""] or {}) do
+      local first = spell.ranks[1]
+      if spell.kind == "heal" and first.duration then
+        parts[#parts + 1] = spell.name .. " " .. Describe(secrets.ShouldSpellAuraBeSecret, first.id)
+      end
+    end
+    lines[#lines + 1] = table.concat(parts, ", ")
   end
   local unit, missing, reason = ns.HealTarget()
   lines[#lines + 1] = "the addon reads: "

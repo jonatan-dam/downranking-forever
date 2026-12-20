@@ -10,7 +10,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | --- | --- | --- | --- |
 | 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
 | 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
-| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | planned |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | needs in-game check |
 | 4 | A minimum before glowing | `feature/glow-minimum` | planned |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
 | 6 | Mouseover healing | `feature/mouseover` | planned |
@@ -27,7 +27,7 @@ Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing heal
 
 ### 3. Heals over time still glow in combat while yours ticks
 
-Forever hides the aura in combat. The addon remembers your casts instead, but in game that did not work. Find out why and fix it. What is remembered is also lost when you change target and come back.
+Forever hides the aura in combat. The addon remembers your casts instead, but in game that did not work. Casts were remembered on "target", so every target change lost them; they are now remembered on the person, from the name the game gives when the cast is sent. If one still glows while yours ticks, run `/dr health` in that fight: its "last heal over time cast" line says what the game showed.
 
 ### 4. A minimum before glowing
 

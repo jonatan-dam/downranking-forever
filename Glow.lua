@@ -371,37 +371,61 @@ end
 
 -- Your own heals over time the glow remembers, for when the game will not
 -- say (Forever hides most auras from addons in combat):
--- [spell] = { [unit] = time it ends }. Filled from your casts and from
--- auras the game did show, with the time they end.
+-- [spell] = { [person] = time it ends }. Filled from your casts and from
+-- auras the game did show, with the time they end. A person is one of the
+-- keys of ns.PersonKeys, so yours on someone is still known after you target
+-- others and come back; a group heal's is kept under "group".
 local remembered = {}
 
 local function Now() return GetTime and GetTime() or 0 end
 
 local function Field(t, key) return t[key] end -- for pcall, without a closure per aura
 
--- Remembers your heal over time of `spell` on `unit` until `ends`, and asks
--- for an update just after it ends, so its ranks light again.
-local function RememberHot(spell, unit, ends)
+-- Remembers your heal over time of `spell` on a person (a list of keys) until
+-- `ends`, and asks for an update just after it ends, so its ranks light again.
+local function RememberHot(spell, keys, ends)
   local left = ends - Now()
   if left <= 0 then return end
-  remembered[spell] = remembered[spell] or {}
-  if remembered[spell][unit] == ends then return end -- seen again: its timer is set
-  remembered[spell][unit] = ends
-  if C_Timer and C_Timer.After then C_Timer.After(left + 0.05, Glow.Request) end
+  local people = remembered[spell] or {}
+  remembered[spell] = people
+  local new = false
+  for _, key in ipairs(keys) do
+    if people[key] ~= ends then people[key], new = ends, true end
+  end
+  if new and C_Timer and C_Timer.After then C_Timer.After(left + 0.05, Glow.Request) end
 end
 
-local function RememberedHot(spell, unit)
-  local ends = remembered[spell] and remembered[spell][unit]
-  return ends ~= nil and ends > Now()
+local function RememberedHot(spell, keys)
+  for _, key in ipairs(keys) do
+    local ends = remembered[spell] and remembered[spell][key]
+    if ends and ends > Now() then return true end
+  end
+  return false
 end
 
-local function ForgetHot(spell, unit)
-  if remembered[spell] then remembered[spell][unit] = nil end
+local function ForgetHot(spell, keys)
+  if not remembered[spell] then return end
+  for _, key in ipairs(keys) do remembered[spell][key] = nil end
 end
 
--- Forgets every heal over time remembered on `unit` ("target" after a target change).
+-- Forgets what was remembered on a unit the game would not name: it may be
+-- someone else now.
 local function ForgetUnit(unit)
-  for _, units in pairs(remembered) do units[unit] = nil end
+  for _, people in pairs(remembered) do people[unit] = nil end
+end
+
+-- Whether the game may be hiding auras now, so that a plain "no" proves
+-- nothing. It can do so outside your own fights too (while your group fights).
+local function AurasHidden(spellID)
+  if InCombat() then return true end
+  local secrets = C_Secrets
+  if type(secrets) ~= "table" then return false end
+  local function says(fn, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, hidden = pcall(fn, ...)
+    return ok and (not ns.Readable(hidden) or hidden == true)
+  end
+  return says(secrets.ShouldAurasBeSecret) or says(secrets.ShouldSpellAuraBeSecret, spellID)
 end
 
 -- Whether your own heal over time of `spell` is on `unit`: "yes", "no", or
@@ -450,23 +474,24 @@ end
 -- own heal over time of it runs on `unit`. Returns { [spell] = true } for
 -- those running, and whether any spell had such a rank. What the game shows
 -- comes first. Where it cannot tell (in combat, or hidden), the heal over
--- time is taken as running while one remembered there lasts ("remembered").
--- Out of combat a plain "no" is believed and forgets what was remembered.
+-- time is taken as running while one remembered on that person lasts
+-- ("remembered"). While auras are not hidden a plain "no" is believed, and
+-- forgets what was remembered.
 local function RunningHots(heals, unit)
   local running, any = {}, false
   local answers = {}
-  local combat = InCombat()
+  local keys = unit and ns.PersonKeys(unit)
   for spell, ranks in pairs(heals) do
     if HasPureHot(Analysis(spell), ranks) then
       any = true
       local answer, ends = "no unit", nil
       if unit then answer, ends = OwnHot(spell, unit) end
       if answer == "yes" then
-        if ends then RememberHot(spell, unit, ends) end
-      elseif unit and (answer ~= "no" or combat) and RememberedHot(spell, unit) then
-        answer = "remembered"
-      elseif unit and answer == "no" then
-        ForgetHot(spell, unit)
+        if ends then RememberHot(spell, keys, ends) end
+      elseif unit and (answer ~= "no" or AurasHidden(spell.ranks[1].id)) then
+        if RememberedHot(spell, keys) then answer = "remembered" end
+      elseif unit then
+        ForgetHot(spell, keys)
       end
       answers[#answers + 1] = spell.name .. " " .. answer
       if answer == "yes" or answer == "remembered" then running[spell] = true end
@@ -480,8 +505,8 @@ end
 -- A rank you cast that is a pure heal over time (every part periodic, not
 -- channelled), or nil.
 local function PureHotRank(spellID)
-  local rank = ns.BySpellID[spellID]
-  if not rank or rank.channel or not rank.duration or not rank.spell then return nil end
+  local rank = spellID and ns.BySpellID[spellID]
+  if not rank or rank.channel or not rank.duration or rank.spell.kind ~= "heal" then return nil end
   for _, part in ipairs(rank.parts) do
     if part.type ~= "periodic" then return nil end
   end
@@ -491,6 +516,81 @@ end
 -- For the tests: forgets every remembered heal over time.
 function Glow.ForgetHotsForTest()
   remembered = {}
+end
+
+-- Who each of your casts was aimed at, taken when you press the button: the
+-- game says the target's name then and only then, and a target or mouseover
+-- can change before the cast lands. [cast ID] = { keys, spellID, how, time }.
+local sent, lastSent = {}, nil
+local SENT_SECONDS = 12 -- longer than any heal's cast
+local CAST_UNITS = { "target", "mouseover", "player", "party1", "party2", "party3", "party4" }
+local GROUP_KEY = { "group" }
+
+-- The person a cast aimed at `name` goes to, and how that was found: the
+-- unit of that name, the name itself when no unit has it, or, when the game
+-- hides or leaves out the name, whoever your heal lands on now.
+local function CastPerson(name)
+  if ns.Readable(name) and type(name) == "string" and name ~= "" then
+    local short = name:match("^[^%-]+") or name -- "Name-Realm" for other realms
+    for _, unit in ipairs(CAST_UNITS) do
+      if ns.PersonName(unit) == short then return ns.PersonKeys(unit), "by name" end
+    end
+    return { "name:" .. short }, "by name, no unit"
+  end
+  local unit = ns.HealUnit()
+  return unit and ns.PersonKeys(unit), "by unit"
+end
+
+local function Plain(value, kind)
+  if ns.Readable(value) and type(value) == kind then return value end
+end
+
+local function CastSent(name, castID, spellID)
+  local keys, how = CastPerson(name)
+  lastSent = { keys = keys, how = how, spellID = Plain(spellID, "number"), time = Now() }
+  for id, cast in pairs(sent) do
+    if Now() - cast.time > SENT_SECONDS then sent[id] = nil end
+  end
+  castID = Plain(castID, "string")
+  if castID then sent[castID] = lastSent end
+end
+
+-- Your cast landed. What the game said about it is kept for /dr health.
+local function CastLanded(castID, spellID)
+  local id = Plain(castID, "string")
+  local cast = id and sent[id]
+  if id then sent[id] = nil end
+  if not cast and lastSent and Now() - lastSent.time <= SENT_SECONDS
+      and (not Plain(spellID, "number") or lastSent.spellID == spellID) then
+    cast = lastSent
+  end
+  local rank = PureHotRank(Plain(spellID, "number") or (cast and cast.spellID))
+  local keys, how
+  if cast and cast.keys then
+    keys, how = cast.keys, cast.how
+  else
+    keys, how = CastPerson(nil)
+  end
+  if rank or not ns.Readable(spellID) then
+    diag.cast = {
+      time = Now(), rank = rank, how = keys and how or "on nobody known",
+      spellHidden = not ns.Readable(spellID), castHidden = not ns.Readable(castID), sent = cast ~= nil,
+    }
+  end
+  if not rank then return end
+  if rank.spell.group then keys = GROUP_KEY end -- Wild Growth: on your group, whoever that was
+  if not keys then return end
+  RememberHot(rank.spell, keys, Now() + rank.duration)
+  Glow.Request()
+end
+
+-- The last heal over time you cast, as the addon saw it. Names are left out.
+local function CastText()
+  local cast = diag.cast
+  if not cast then return "last heal over time cast: none seen since login" end
+  return ("last heal over time cast: %s, %.0f s ago, %s; the game %s its spell ID, %s its cast ID, and %s when it was sent"):format(
+    cast.rank and (cast.rank.spell.name .. " rank " .. cast.rank.rank) or "unknown", Now() - cast.time, cast.how,
+    cast.spellHidden and "hid" or "showed", cast.castHidden and "hid" or "showed", cast.sent and "said" or "did not say")
 end
 
 local function Cheaper(a, b)
@@ -756,7 +856,7 @@ local function LightGroupHeals(heals, want, alphas, set)
   for spell, ranks in pairs(heals) do
     local people, count = ns.GroupPeople(spell), GroupCount(spell)
     local note = ("%d of %d needed"):format(#people, count)
-    if RememberedHot(spell, "group") then
+    if RememberedHot(spell, GROUP_KEY) then
       note = "remembered"
     elseif #people >= count then
       watching = true
@@ -999,6 +1099,7 @@ function Glow.BarLines()
     ("bars: %d heal ranks on visible buttons at this update"):format(lastCounts.heals),
     "last scan out of combat: " .. (diag.scans.out and ScanText(diag.scans.out) or "none since login"),
     "last scan in combat: " .. (diag.scans["in"] and ScanText(diag.scans["in"]) or "none since login"),
+    CastText(),
   }
   local slots = {}
   for slot in pairs(memory) do slots[#slots + 1] = slot end
@@ -1130,29 +1231,16 @@ ns.OnEvent("UNIT_AURA", function(_, unit)
   if (hotsOnBars and unit == healUnit) or (unit == "player" and not InCombat()) then Glow.Request() end
 end, "player", "target")
 ns.OnEvent("PLAYER_DAMAGE_DONE_MODS", Glow.MarkStale)
--- Your casts of a heal over time: remembered on the unit the glow was
--- showing, for the rank's duration, since Forever hides the aura in combat.
--- A cast on someone else (a mouseover macro, self-cast while a party member
--- is targeted) is taken for the glow's unit; a heal over time dispelled or
--- overwritten early stays remembered until its time is up.
-ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, _, spellID)
-  if unit ~= "player" or not ns.Readable(spellID) or type(spellID) ~= "number" then return end
-  local rank = PureHotRank(spellID)
-  if not rank then return end
-  -- The unit now, not the last update's: a target picked just before an
-  -- instant cast has not reached an update yet.
-  if rank.spell.group then -- Wild Growth: on your group, whoever that was
-    RememberHot(rank.spell, "group", Now() + rank.duration)
-    Glow.Request()
-    return
-  end
-  local okUnit, unit, _, _, hiddenUnit = pcall(ns.HealTarget)
-  unit = okUnit and (unit or hiddenUnit) or nil
-  if not unit then return end
-  RememberHot(rank.spell, unit, Now() + rank.duration)
-  Glow.Request()
+-- Your casts of a heal over time are remembered on the person they were aimed
+-- at, for the rank's duration, since Forever hides the aura in combat. One
+-- dispelled or overwritten early stays remembered until its time is up.
+ns.OnEvent("UNIT_SPELLCAST_SENT", function(_, unit, name, castID, spellID)
+  if unit == "player" then CastSent(name, castID, spellID) end
 end, "player")
--- What was remembered on your old target is not on the new one.
+ns.OnEvent("UNIT_SPELLCAST_SUCCEEDED", function(_, unit, castID, spellID)
+  if unit == "player" then CastLanded(castID, spellID) end
+end, "player")
+-- A target the game would not name may be someone else now.
 ns.OnEvent("PLAYER_TARGET_CHANGED", function()
   ForgetUnit("target")
   Glow.Request() -- again, in case the update asked for above ran first
