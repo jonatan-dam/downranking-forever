@@ -65,7 +65,7 @@ function ns.SetMouseover(on)
 end
 
 -- The percent of a heal that must land before its rank glows: 0 glows at any
--- missing health, 100 never overheals.
+-- missing health, 100 only when all of it would.
 function ns.SetGlowMinimum(percent)
   ns.db.glowMinimum = math.max(0, math.min(100, ns.Round(percent)))
   if ns.Glow then ns.Glow.Request() end
@@ -405,20 +405,31 @@ local function MouseoverUnit()
   return "mouseover"
 end
 
+-- The unit a heal lands on when the mouse has no say: your friendly target,
+-- else you, also with an enemy targeted. (The game's self-cast setting is not
+-- checked: in Forever it reads as off while heals still land on you.)
+local function TargetUnit()
+  if UnitExists("target") and UnitCanAssist("player", "target") and not UnitIsUnit("target", "player") then
+    return "target"
+  end
+  return "player"
+end
+
 -- The unit a heal lands on, and whether the game reports its health exactly
 -- (yourself and your group; older clients give others only a percentage).
 local function HealUnit()
-  local over = MouseoverUnit()
-  if over == "player" then return over, true end
-  if over then return over, (UnitInParty(over) or UnitInRaid(over)) and true or false end
-  if UnitExists("target") and UnitCanAssist("player", "target") then
-    if UnitIsUnit("target", "player") then return "player", true end
-    return "target", (UnitInParty("target") or UnitInRaid("target")) and true or false
-  end
-  -- Without a friendly target, or with an enemy targeted, a heal goes to you.
-  -- (The game's self-cast setting is not checked: in Forever it reads as off
-  -- while heals still land on you.)
-  return "player", true
+  local unit = MouseoverUnit() or TargetUnit()
+  return unit, unit == "player" or Answer(UnitInParty, unit) or Answer(UnitInRaid, unit) or false
+end
+
+-- Whether your heals go to someone only because the mouse is on them. The
+-- game does not tell when it leaves, so the glow then has to keep asking.
+function ns.MouseDecides()
+  local ok, decides = pcall(function()
+    local over = MouseoverUnit()
+    return over ~= nil and over ~= TargetUnit()
+  end)
+  return ok and decides
 end
 
 -- The unit your heal would land on now, whatever its health, or nil.
@@ -488,18 +499,22 @@ function ns.PersonName(unit)
 end
 
 -- The people a group heal can land on: you and your party, living and not
--- known to be out of its range. In a raid the party units are your own group.
+-- known to be out of its range; and how many you are with those. In a raid the
+-- party units are your own group.
 local GROUP_UNITS = { "player", "party1", "party2", "party3", "party4" }
 function ns.GroupPeople(spell)
-  local people = {}
+  local people, members = {}, 0
   local name = ns.GetSpellName(spell)
   for _, unit in ipairs(GROUP_UNITS) do
-    if (unit == "player" or Answer(UnitExists, unit)) and not Answer(UnitIsDeadOrGhost, unit)
-        and (unit == "player" or Answer(C_Spell and C_Spell.IsSpellInRange, name, unit) ~= false) then
-      people[#people + 1] = unit
+    if unit == "player" or Answer(UnitExists, unit) then
+      members = members + 1
+      if not Answer(UnitIsDeadOrGhost, unit)
+          and (unit == "player" or Answer(C_Spell and C_Spell.IsSpellInRange, name, unit) ~= false) then
+        people[#people + 1] = unit
+      end
     end
   end
-  return people
+  return people, members
 end
 
 ---------------------------------------------------------------------------
@@ -552,6 +567,12 @@ function ns.HealthCheck()
     if UnitHealthMissing then parts[#parts + 1] = "missing " .. Describe(UnitHealthMissing, unit) end
     if secrets and secrets.ShouldUnitHealthMaxBeSecret then
       parts[#parts + 1] = "max hidden by rule " .. Describe(secrets.ShouldUnitHealthMaxBeSecret, unit)
+    end
+    -- Whether the game shows who they are, not who: names stay out of the record.
+    for what, fn in pairs({ name = UnitName, GUID = UnitGUID }) do
+      local answer = Describe(fn, unit)
+      if answer ~= "secret" and answer ~= "missing" and answer ~= "nil" then answer = "readable" end
+      parts[#parts + 1] = what .. " " .. answer
     end
     lines[#lines + 1] = unit .. ": " .. table.concat(parts, ", ")
   end

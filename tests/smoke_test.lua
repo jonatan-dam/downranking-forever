@@ -285,7 +285,7 @@ C_Timer = {
 local tickers = {}
 C_Timer.NewTicker = function(seconds, fn)
   assert(seconds >= 0.1, "a ticker that is not too fast")
-  local ticker = { fn = fn, Cancel = function(self) self.cancelled = true end }
+  local ticker = { fn = fn, seconds = seconds, Cancel = function(self) self.cancelled = true end }
   tickers[#tickers + 1] = ticker
   return ticker
 end
@@ -298,6 +298,11 @@ local function tick()
     end
   end
   return ran
+end
+local function tickerSeconds() -- of the one running
+  for _, ticker in ipairs(tickers) do
+    if not ticker.cancelled then return ticker.seconds end
+  end
 end
 local function flushTimers()
   timers.queue = false
@@ -1706,6 +1711,42 @@ do
     cast("hidden name", "f")()
     check(litButtons() == "", "a hidden target name: your target, got " .. litButtons())
     issecretvalue = nil
+    -- Units' names and GUIDs hidden, though the cast says whom it was aimed at.
+    ns.Glow.ForgetHotsForTest()
+    issecretvalue = function(value) return value == "Anna" or value == "Player-1-Anna" end
+    cast("Anna-Realm", "g")()
+    check(litButtons() == "", "nobody can be told by name: the one you heal, got " .. litButtons())
+    target("Bob")
+    check(litButtons() == "1", "and no longer after a target change, got " .. litButtons())
+    issecretvalue = nil
+    -- Another spell lands with its ID hidden: Rejuvenation did not land again.
+    fresh()
+    cast("Anna", "h")()
+    clock.now = clock.now + 10
+    issecretvalue = function(value) return value == 7777 end
+    eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-other", 7777)
+    issecretvalue = nil
+    clock.now = clock.now + 2.5
+    ns.Glow.Request()
+    check(litButtons() == "1", "it ends when the cast's own time is up, got " .. litButtons())
+    -- One that failed is not taken for landed when something else lands.
+    fresh()
+    cast("Anna", "i")
+    issecretvalue = function(value) return value == 7777 end
+    eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-other", 7777)
+    issecretvalue = nil
+    check(litButtons() == "1", "a failed cast is not remembered, got " .. litButtons())
+    -- Two people of one name are told apart by their GUIDs.
+    fresh()
+    cast("Anna", "j")()
+    check(litButtons() == "", "cast on the first Anna, got " .. litButtons())
+    local oneGUID = UnitGUID
+    UnitGUID = function(unit) return unit == "target" and "Player-2-Anna" or oneGUID(unit) end
+    target("Anna")
+    check(litButtons() == "1", "another Anna has none, got " .. litButtons())
+    UnitGUID = oneGUID
+    target("Anna")
+    check(litButtons() == "", "the first one still does, got " .. litButtons())
     -- Auras can be hidden outside your own fight: "no" is then not believed.
     world.combat = false
     C_Secrets = { ShouldAurasBeSecret = function() return true end }
@@ -1714,6 +1755,7 @@ do
     output = {}
     SlashCmdList.DOWNRANKFOREVER("health")
     check(logged("auras hidden by rule: all true, Rejuvenation missing"), "/dr health lists which auras are hidden")
+    check(logged("name readable") and logged("GUID readable") and not logged("Anna"), "and whether names show, without them")
     C_Secrets = nil
     ns.Glow.Request()
     check(litButtons() == "1", "shown again: the game's no is believed, got " .. litButtons())
@@ -1853,6 +1895,16 @@ do
   check(over({ 300, enemy = true }) == "2", "an enemy under the mouse: your target, got " .. litButtons())
   check(over({ 0, dead = true }) == "2", "a dead friend under the mouse: your target, got " .. litButtons())
   check(over(people.player) == "", "yourself under the mouse, unhurt, got " .. litButtons())
+  people.mouseover = nil -- off your own frame again: no event
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "the mouse left you: your target again, got " .. litButtons())
+  -- Whether they are in your group may be hidden; their health still counts.
+  local realParty = UnitInParty
+  UnitInParty = function(unit) return unit == "mouseover" and "hidden answer" or realParty(unit) end
+  issecretvalue = function(value) return value == "hidden answer" end
+  over({ 300 })
+  check(ns.HealUnit() == "mouseover", "a hidden party answer loses nobody")
+  UnitInParty, issecretvalue = realParty, nil
+  over(nil)
   check(over(people.target) == "2" and tick() == 0, "your target under the mouse needs no polling, got " .. litButtons())
   people.target = nil
   check(over({ 740 }) == "2", "without a target, got " .. litButtons())
@@ -1911,6 +1963,18 @@ do
   check(F.Weight(0, 100) > F.Weight(4, 100) and math.abs(F.Weight(4, 100) / F.Weight(0, 100) - math.exp(-1)) < 1e-9,
     "a hit fades with age")
   check(F.Weight(0, 0) == F.Weight(0, F.MIN_WATCHED) and F.Weight(0, 0) < 0.5, "a first hit alone is no panic")
+  -- Several attackers: more hits than are kept, in less than three seconds.
+  for _, every in ipairs({ 0.1, 0.2, 0.4, 1 }) do
+    F.Forget("target")
+    clock.now = 2900
+    for _ = 1, 30 do
+      clock.now = clock.now + every
+      F.AddHit("target", 100)
+    end
+    local ratio = F.Rate(F.Recent("target")) / (100 / every)
+    check(ratio > 0.75 and ratio < 1.25, ("a hit every %.1f s: %.0f%% of the true rate"):format(every, ratio * 100))
+  end
+  F.Forget("target")
   check(F.Ahead({ { instantLow = 1, cast = 0, rank = {} } }) == ns.GCD, "an instant heal looks a global cooldown ahead")
   check(F.Ahead({ { cast = 0, rank = { duration = 12 } } }) == F.HOT_AHEAD, "a heal over time looks a little further")
   check(F.Ahead({ { instantLow = 1, cast = 1.5, rank = {} }, { instantLow = 1, cast = 3, rank = {} } }) == 3,
@@ -2006,6 +2070,28 @@ do
   local near = shares()
   check(near[2] > 0 and near[3] > 0 and math.abs(near[2] + near[3] - 1) < 0.01, ("at an edge the glow is shared, got %.2f and %.2f")
     :format(near[2], near[3]))
+  -- Any wound is enough for the smallest rank at 0 percent, and shows it whole.
+  F.Forget("target")
+  hiddenNow[0.01] = true
+  world.health = 1000 - 1
+  hit("target", 0.01)
+  check(shares()[1] == 1, "1 missing: all of the smallest rank's glow, got " .. shares()[1])
+  -- The game refuses to place a window once: it is placed the next time.
+  do
+    local gate = ns.Glow.TestGate(barButtons[2])
+    local setPoint, placed = gate.band.SetPoint, 0
+    gate.band.SetPoint = function() error("refused") end
+    SlashCmdList.DOWNRANKFOREVER("minimum 60")
+    check(not ns.Glow.TestGate(barButtons[2]), "a gate that could not be placed is closed")
+    gate.band.SetPoint = function(...)
+      placed = placed + 1
+      return setPoint(...)
+    end
+    ns.Glow.Request() -- the same band again
+    check(ns.Glow.TestGate(barButtons[2]) == gate and placed == 1, "and placed at the next update, got " .. placed)
+    gate.band.SetPoint = nil
+    SlashCmdList.DOWNRANKFOREVER("minimum 0")
+  end
   world.health = 1000 -- unhurt, though under attack
   ns.Glow.Request()
   local none = shares()
@@ -2024,6 +2110,11 @@ do
   local realIsUnit = UnitIsUnit
   UnitIsUnit = function(one, other) return one == "mouseover" and other == "party2" end
   check(F.Recent("mouseover") and not F.Recent("target"), "the mouseover is known by the party member they are")
+  UnitIsUnit = function(one, other) return one == "target" and other == "party2" end
+  hit("party2", needle)
+  hit("target", needle)
+  check(#F.Recent("target") == 2, "a new target in your party keeps the hits from before")
+  F.Forget("target")
   UnitIsUnit = realIsUnit
   eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
   check(not F.Recent("party2"), "a new group starts afresh")
@@ -2038,7 +2129,7 @@ end
 do
   check(page.name == "Downrank Forever" and page.registered == 1 and #page.titles == 3, "the page is registered once")
   local function item(key) return page.items["DOWNRANKFOREVER_" .. key:upper()] end
-  for _, key in ipairs({ "mouseover", "forecast", "glowInForms", "tooltip", "alerts", "gameNumbers" }) do
+  for _, key in ipairs({ "mouseover", "forecast", "glowInForms", "tooltip", "missing", "alerts", "gameNumbers" }) do
     local option = item(key)
     check(option and #option.tip > 20, key .. " is on the page, with a tooltip")
     local before = ns.db[key]
@@ -2160,6 +2251,20 @@ do
   world.party.party2 = 3000
   check(litButtons() == "1", "nothing changed yet")
   check(tick() == 1 and litButtons() == "", "a ticker follows the party's health, got " .. litButtons())
+
+  check(tickerSeconds() == 1, "slowly at rest")
+  world.combat = true
+  ns.Glow.Request()
+  check(tickerSeconds() == 0.2, "and fast in a fight")
+  world.combat = false
+  -- One walks out of range and comes back: no event tells of either.
+  party(big, big, small)
+  C_Spell.IsSpellInRange = function(_, unit) return unit ~= "party2" end
+  check(tick() == 1 and litButtons() == "", "one of three walked off, got " .. litButtons())
+  C_Spell.IsSpellInRange = realSpell
+  check(tick() == 1 and litButtons() == "1", "and came back, got " .. litButtons())
+  party(big, big)
+  check(tick() == 0, "a group too small for it is not followed")
 
   -- With all health hidden the gates decide. Here the test works out where
   -- the game would put the windows, and whether each covers the button.

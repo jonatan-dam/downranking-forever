@@ -289,7 +289,7 @@ end
 -- from the glow at every whole k, so it covers all of it or nothing.
 local function PlaceWindows(gate, count)
   if gate.count == count then return end
-  gate.count = count
+  gate.count = nil -- until every window is placed: the game may refuse one
   local size, reach = gate.size, gate.reach
   local edge = (count - 0.5) * reach
   local far = Gates.MAX_PEOPLE * reach + size
@@ -301,6 +301,7 @@ local function PlaceWindows(gate, count)
   gate.fewer:SetSize(edge + size, size * 2)
   fill, side = FillEnd(gate.worse[Gates.MAX_PEOPLE])
   gate.fewer:SetPoint("LEFT", fill, side, -edge, 0)
+  gate.count = count
 end
 
 -- Opens the button's gate for a group heal: lit while at least `count` of the
@@ -322,17 +323,19 @@ end
 -- tell more than a little above it.
 local function PlaceBand(gate, low, high, top)
   if gate.low == low and gate.high == high and gate.top == top then return end
-  gate.low, gate.high, gate.top = low, high, top
+  gate.low = nil -- until the window is placed: the game may refuse it
   local size = gate.size
   local scale = FORECAST_LENGTH / math.max(top, 1) -- length per point of health
   gate.cap = math.max(top, 1) + 2 * size / scale
   for _, bar in ipairs(gate.bars) do bar:SetSize(gate.cap * scale, 1) end
-  local right = low * scale
+  -- From 0 on the window covers the whole button: `hurt` sees to full health.
+  local right = low > 0 and low * scale or -size
   local left = high and high * scale or #gate.bars * gate.cap * scale + size
   gate.band:ClearAllPoints()
   gate.band:SetSize(left - right, size * 2)
   local fill, side = FillEnd(gate.bars[#gate.bars])
   gate.band:SetPoint("LEFT", fill, side, -left, 0)
+  gate.low, gate.high, gate.top = low, high, top
 end
 
 -- Opens the button's gate for a band of missing health plus damage to come.

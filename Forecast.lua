@@ -24,13 +24,15 @@ ns.Forecast = Forecast
 Forecast.TAU = 4          -- seconds of memory
 Forecast.MAX_HITS = 8     -- the newest hits counted, one bar each
 Forecast.MIN_WATCHED = 3  -- a first hit counts as if watched this long
+Forecast.MIN_CUT = 1      -- or this long, once there were more hits than are kept
 Forecast.KEEP = 10        -- seconds after which a hit no longer counts
 Forecast.HOT_AHEAD = 6    -- how far a heal over time looks ahead, at most
 
 local TRACKED = { player = true, target = true, party1 = true, party2 = true, party3 = true, party4 = true }
 local GROUP = { "party1", "party2", "party3", "party4" }
 
--- [unit] = { since = when counting began, { time = , amount = }, ... }, oldest
+-- [unit] = { since = when counting began, cut = true once older hits were
+-- dropped, { time = , amount = }, ... }, oldest
 -- first. An amount may be hidden: it is only stored and passed on.
 local hits = {}
 
@@ -45,8 +47,9 @@ function Forecast.AddHit(unit, amount)
   end
   list[#list + 1] = { time = now, amount = amount }
   if #list > Forecast.MAX_HITS then
-    table.remove(list, 1)
-    list.since = list[1].time -- what came before is no longer counted
+    -- Counting now begins at the dropped hit: the kept ones came after it.
+    list.since = table.remove(list, 1).time
+    list.cut = true
   end
 end
 
@@ -55,22 +58,28 @@ function Forecast.Forget(unit)
 end
 
 -- The share of each hit that counts toward the damage per second, for hits of
--- these ages, counted for `watched` seconds.
-function Forecast.Weight(age, watched)
+-- these ages, counted for `watched` seconds. A fight's first hits count as if
+-- watched for longer, since one hit says little about the rate. Not so once
+-- hits were dropped (`cut`): many in a short time is then what is happening.
+function Forecast.Weight(age, watched, cut)
   local tau = Forecast.TAU
-  return math.exp(-age / tau) / tau / (1 - math.exp(-math.max(watched, Forecast.MIN_WATCHED) / tau))
+  local least = cut and Forecast.MIN_CUT or Forecast.MIN_WATCHED
+  return math.exp(-age / tau) / tau / (1 - math.exp(-math.max(watched, least) / tau))
 end
 
--- The unit whose hits are known for this person: themselves, or the party
--- member they are (the game reports no hits for "mouseover").
+-- The unit whose hits are known for this person. The party member they are
+-- comes first: those hits go back further than your targeting them, and the
+-- game reports none for "mouseover".
 local function Source(unit)
-  if hits[unit] then return unit end
-  for _, member in ipairs(GROUP) do
-    if hits[member] then
-      local ok, same = pcall(UnitIsUnit, unit, member)
-      if ok and ns.Readable(same) and same then return member end
+  if unit ~= "player" then
+    for _, member in ipairs(GROUP) do
+      if hits[member] then
+        local ok, same = pcall(UnitIsUnit, unit, member)
+        if ok and ns.Readable(same) and same then return member end
+      end
     end
   end
+  return hits[unit] and unit
 end
 
 -- The recent hits on a unit: a list of { amount, weight }, newest last, with
@@ -84,7 +93,7 @@ function Forecast.Recent(unit)
   for _, hit in ipairs(list) do
     local age = now - hit.time
     if age <= Forecast.KEEP then
-      recent[#recent + 1] = { amount = hit.amount, weight = Forecast.Weight(age, now - list.since) }
+      recent[#recent + 1] = { amount = hit.amount, weight = Forecast.Weight(age, now - list.since, list.cut) }
       if not ns.Readable(hit.amount) then recent.hidden = true end
     end
   end

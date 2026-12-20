@@ -17,6 +17,8 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
 | 8 | A settings page | `feature/settings-page` | needs in-game check |
 
+Each branch is built on the one above it. `fix/review-findings`, on top of them all, fixes what the review of items 2 to 8 found. Check that one in game, then merge it: it brings the rest along.
+
 ### 1. Spell data for the installed game build
 
 `Data.lua` came from build 1.60.1.70959; the installed game is 1.60.1.71542. Refreshed: 17 of 424 ranks changed (Power Word: Shield 1 to 9, Drain Life 1 to 5, Riptide 1 to 3). The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
@@ -45,7 +47,7 @@ Ranks you lack the mana for, or that are on cooldown, do not glow. To check in g
 
 Choose the rank that covers the missing health plus the damage that will land while the heal is on its way. `Forecast.lua` has the formula.
 
-- **Stage 1, built:** the damage per second from the last 8 hits, the newest counting most (4 seconds of memory), times the longest cast of the spell's ranks. Forever hides each hit's amount in combat and blocks the combat log, so the addon never knows the rate: it weighs the hits by age, and the game adds them up as the lengths of status bars. To check in game: whether `UNIT_COMBAT` reaches you, your target and your party, and whether its hidden amounts are accepted by the bars (`/dr health` in a fight, the "damage to come" part).
+- **Stage 1, built:** the damage per second from the last 8 hits, the newest counting most (4 seconds of memory), times the longest cast of the spell's ranks. Forever hides each hit's amount in combat and blocks the combat log, so the addon never knows the rate: it weighs the hits by age, and the game adds them up as the lengths of status bars. To check in game: whether `UNIT_COMBAT` reaches you, your target and your party, and whether its hidden amounts are accepted by the bars (`/dr health` in a fight, the "damage to come" part). Under attack it replaces the curves, which are known to work, so if the glow stops while you are being hit but works with `/dr forecast off`, the forecast must be off by default until that is solved.
 - **Stage 2:** choose between spells, not only between ranks: light the faster heal when someone would not live until the slow one lands. The gates could compare the hidden health with the damage to come.
 - **Stage 3:** count heals already on their way (`UnitGetIncomingHeals`, hidden in combat but accepted by bars), so two healers do not both cover the same wound. Bring group heals into the forecast.
 - **Tuning:** the memory, and how far a heal over time looks ahead (6 seconds), are guesses until played with.

@@ -419,6 +419,13 @@ local remembered = {}
 
 local function Field(t, key) return t[key] end -- for pcall, without a closure per aura
 
+-- The GUID among a person's keys, if the game showed it.
+local function GuidIn(keys)
+  for _, key in ipairs(keys) do
+    if key:find("^guid:") then return key end
+  end
+end
+
 -- Remembers your heal over time of `spell` on a person (a list of keys) until
 -- `ends`, and asks for an update just after it ends, so its ranks light again.
 local function RememberHot(spell, keys, ends)
@@ -426,24 +433,37 @@ local function RememberHot(spell, keys, ends)
   if left <= 0 then return end
   local people = remembered[spell] or {}
   remembered[spell] = people
-  local new = false
+  local new, guid = false, GuidIn(keys)
   for _, key in ipairs(keys) do
-    if people[key] ~= ends then people[key], new = ends, true end
+    local entry = people[key]
+    if not entry or entry.ends ~= ends or entry.guid ~= guid then
+      people[key], new = { ends = ends, guid = guid }, true
+    end
   end
   if new and C_Timer and C_Timer.After then C_Timer.After(left + 0.05, Glow.Request) end
 end
 
+-- What is remembered of a spell under a key, unless it is on someone else of
+-- the same name: guards share one, and so do people of different realms.
+local function Entry(spell, key, guid)
+  local entry = remembered[spell] and remembered[spell][key]
+  if entry and not (entry.guid and guid and entry.guid ~= guid) then return entry end
+end
+
 local function RememberedHot(spell, keys)
+  local guid = GuidIn(keys)
   for _, key in ipairs(keys) do
-    local ends = remembered[spell] and remembered[spell][key]
-    if ends and ends > Now() then return true end
+    local entry = Entry(spell, key, guid)
+    if entry and entry.ends > Now() then return true end
   end
   return false
 end
 
 local function ForgetHot(spell, keys)
-  if not remembered[spell] then return end
-  for _, key in ipairs(keys) do remembered[spell][key] = nil end
+  local guid = GuidIn(keys)
+  for _, key in ipairs(keys) do
+    if Entry(spell, key, guid) then remembered[spell][key] = nil end
+  end
 end
 
 -- Forgets what was remembered on a unit the game would not name: it may be
@@ -573,7 +593,12 @@ local function CastPerson(name)
     for _, unit in ipairs(CAST_UNITS) do
       if ns.PersonName(unit) == short then return ns.PersonKeys(unit), "by name" end
     end
-    return { "name:" .. short }, "by name, no unit"
+    -- The game says whom you aimed at, yet may hide the names of units: then
+    -- it is most likely the one you would heal now. Their keys are kept too.
+    local keys, unit = { "name:" .. short }, ns.HealUnit()
+    if not unit or unit == "player" or ns.PersonName(unit) then return keys, "by name, no unit" end
+    for _, key in ipairs(ns.PersonKeys(unit)) do keys[#keys + 1] = key end
+    return keys, "by name and unit, whose name is hidden"
   end
   local unit = ns.HealUnit()
   return unit and ns.PersonKeys(unit), "by unit"
@@ -590,6 +615,7 @@ local function CastSent(name, castID, spellID)
     if Now() - cast.time > SENT_SECONDS then sent[id] = nil end
   end
   castID = Plain(castID, "string")
+  lastSent.named = castID ~= nil
   if castID then sent[castID] = lastSent end
 end
 
@@ -598,10 +624,13 @@ local function CastLanded(castID, spellID)
   local id = Plain(castID, "string")
   local cast = id and sent[id]
   if id then sent[id] = nil end
-  if not cast and lastSent and Now() - lastSent.time <= SENT_SECONDS
+  -- Without a cast ID to go by it was the last one sent. With one that was
+  -- never sent it was something else, such as a spell another one set off.
+  if not cast and lastSent and not (id and lastSent.named) and Now() - lastSent.time <= SENT_SECONDS
       and (not Plain(spellID, "number") or lastSent.spellID == spellID) then
     cast = lastSent
   end
+  if cast == lastSent then lastSent = nil end -- each lands once
   local rank = PureHotRank(Plain(spellID, "number") or (cast and cast.spellID))
   local keys, how
   if cast and cast.keys then
@@ -923,13 +952,15 @@ local function LightGroupHeals(heals, want, alphas, set)
   local watching = false
   local notes = {}
   for spell, ranks in pairs(heals) do
-    local people, count = ns.GroupPeople(spell), GroupCount(spell)
+    local people, members = ns.GroupPeople(spell)
+    local count = GroupCount(spell)
     local note = ("%d of %d needed"):format(#people, count)
+    local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks), MinimumShare())
+    -- Also while too few are near or alive: no event tells when they are back.
+    if #bands > 0 and members >= count then watching = true end
     if RememberedHot(spell, GROUP_KEY) then
       note = "remembered"
     elseif #people >= count then
-      watching = true
-      local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks), MinimumShare())
       local missing, hidden = MissingOf(people)
       for _, band in ipairs(bands) do
         local lights = false
@@ -959,15 +990,16 @@ local function LightGroupHeals(heals, want, alphas, set)
 end
 
 -- Asks for updates a few times a second while something on your bars follows
--- health the game sends no events for.
-local WATCH_SECONDS = 0.2
-local watch
-local function SetWatching(on)
-  if on and not watch and C_Timer and C_Timer.NewTicker then
-    watch = C_Timer.NewTicker(WATCH_SECONDS, Glow.Request)
-  elseif not on and watch then
-    watch:Cancel()
-    watch = nil
+-- health the game sends no events for; once a second is enough for a group
+-- at rest. Nil stops it.
+local WATCH_SECONDS, REST_SECONDS = 0.2, 1
+local watch, watchSeconds
+local function SetWatching(seconds)
+  if seconds == watchSeconds then return end
+  if watch then watch:Cancel() end
+  watch, watchSeconds = nil, nil
+  if seconds and C_Timer and C_Timer.NewTicker then
+    watch, watchSeconds = C_Timer.NewTicker(seconds, Glow.Request), seconds
   end
 end
 
@@ -983,7 +1015,7 @@ end
 local function UpdateNow()
   if not ns.db or not ns.HelperOn("glow") or not ns.playerClass then
     ClearAll()
-    SetWatching(false)
+    SetWatching(nil)
     ResetStatus() -- the bars are scanned only when /dr helper asks (StatusText)
     return
   end
@@ -994,9 +1026,12 @@ local function UpdateNow()
   local heals, groupHeals = SplitHeals(all)
   local okCombat, combat = pcall(function() return tostring(InCombatLockdown()) end)
   diag.combat = okCombat and combat or "?"
+  -- In a form too, for when you shift out in a fight.
+  PrepareGates(groupHeals, "group")
+  if ns.db.forecast then PrepareGates(heals, "forecast") end
   if not ns.db.glowInForms and Shapeshifted() then
     ClearAll()
-    SetWatching(false)
+    SetWatching(nil)
     lastReason, diag.mode = "form", "hidden in a form"
     diag.unit, diag.reason, diag.maxHealth = "-", "form", "-"
     lastCounts.heals, lastCounts.lit, lastCounts.curved, lastCounts.gated = count, 0, 0, 0
@@ -1014,8 +1049,6 @@ local function UpdateNow()
   healUnit = unit or hiddenUnit
   local running
   running, hotsOnBars = RunningHots(heals, healUnit)
-  PrepareGates(groupHeals, "group")
-  if ns.db.forecast then PrepareGates(heals, "forecast") end
   local hits = RecentHits(healUnit)
   diag.forecast = not ns.db.forecast and "off" or not hits and "no recent hits"
     or ("%d recent hits, amounts %s"):format(#hits, hits.hidden and "hidden" or "readable")
@@ -1056,9 +1089,13 @@ local function UpdateNow()
   end
   local watching = LightGroupHeals(groupHeals, want, alphas, gated)
   -- Someone under your mouse: the game tells neither their health changes
-  -- nor when the mouse leaves them.
-  -- And the damage to come fades with every second since the last hit.
-  SetWatching(watching or hits ~= nil or ns.HealUnit() == "mouseover")
+  -- nor when the mouse leaves them. And the damage to come fades with every
+  -- second since the last hit.
+  if hits or ns.MouseDecides() or (watching and InCombat()) then
+    SetWatching(WATCH_SECONDS)
+  else
+    SetWatching(watching and REST_SECONDS or nil)
+  end
 
   for button in pairs(opened) do
     if not gated[button] then
