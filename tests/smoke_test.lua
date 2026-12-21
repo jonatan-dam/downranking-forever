@@ -506,6 +506,7 @@ check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and prob
 ns.db.missing = true
 check(ns.db.glowMinimum == 50 and ns.db.glowGroup == 3, "the glow's defaults")
 ns.db.glowMinimum = 0 -- most tests below light a rank at any missing health
+ns.db.hotRefresh = 0 -- and keep a heal over time dark until it ends
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
 check(eventFrame.events.UNIT_AURA == "player,target", "UNIT_AURA registered for you and your target, got "
   .. tostring(eventFrame.events.UNIT_AURA))
@@ -1756,6 +1757,32 @@ do
     UnitGUID = oneGUID
     target("Anna")
     check(litButtons() == "", "the first one still does, got " .. litButtons())
+    -- With /dr refresh its ranks light again a few seconds before it ends.
+    fresh()
+    SlashCmdList.DOWNRANKFOREVER("refresh 3")
+    local castAt = clock.now
+    cast("Anna", "r")()
+    clock.now = castAt + 12 - 3.1
+    ns.Glow.Request()
+    check(litButtons() == "", "more than 3 seconds left: dark, got " .. litButtons())
+    clock.now = castAt + 12 - 2.9
+    ns.Glow.Request()
+    check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation remembered, ending soon"),
+      "less than 3 left: it glows, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+    -- The same with the aura the game shows out of combat.
+    ns.Glow.ForgetHotsForTest()
+    world.combat = false
+    auras.target = { [1058] = { sourceUnit = "player", expirationTime = clock.now + 2 } }
+    ns.Glow.Request()
+    check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation ending soon"), "an aura ending soon glows, got " .. litButtons())
+    auras.target[1058].expirationTime = clock.now + 5
+    ns.Glow.Request()
+    check(litButtons() == "", "one with longer to go does not, got " .. litButtons())
+    auras.target, world.combat = nil, true
+    output = {}
+    for _, bad in ipairs({ "", "-1", "11", "soon" }) do SlashCmdList.DOWNRANKFOREVER("refresh " .. bad) end
+    check(ns.db.hotRefresh == 3 and logged("usage: /dr refresh <0%-10>"), "a bad number changes nothing")
+    SlashCmdList.DOWNRANKFOREVER("refresh 0")
     -- Auras can be hidden outside your own fight: "no" is then not believed.
     world.combat = false
     C_Secrets = { ShouldAurasBeSecret = function() return true end }
@@ -2172,6 +2199,9 @@ do
   item("glowMinimum").setting.set(34.9999996)
   check(ns.db.glowMinimum == 35 and item("glowMinimum").options.format(34.9999996) == "35%", "a slider's value is made whole")
   item("glowMinimum").setting.set(0)
+  item("hotRefresh").setting.set(4.4)
+  check(ns.db.hotRefresh == 4 and item("hotRefresh").options.format(4) == "4 s", "the refresh slider")
+  item("hotRefresh").setting.set(0)
   item("glowGroup").setting.set(4)
   check(ns.db.glowGroup == 4 and item("glowGroup").options.low == 2 and item("glowGroup").options.high == 5, "the group slider")
   item("glowGroup").setting.set(3)
@@ -2205,7 +2235,7 @@ do
   check(item("forecast") and item("helper") and not item("glowMinimum"), "options the client lacks are left out")
   output = {}
   other.SettingsPage.Open()
-  check(logged("not on the settings page on this client: Glow when this much of a heal lands, People hurt"), "and named")
+  check(logged("not on the settings page on this client: Glow when this much of a heal lands, Light a heal over time again before it ends, People hurt"), "and named")
   Settings.CreateSlider = realSlider
   SlashCmdList.DOWNRANKFOREVER("") -- the window is open again for the tests below
 end

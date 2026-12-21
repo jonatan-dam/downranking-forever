@@ -426,8 +426,13 @@ local function GuidIn(keys)
   end
 end
 
+-- How many seconds before your heal over time ends its ranks light again (/dr refresh).
+local function Refresh()
+  return ns.db.hotRefresh or 0
+end
+
 -- Remembers your heal over time of `spell` on a person (a list of keys) until
--- `ends`, and asks for an update just after it ends, so its ranks light again.
+-- `ends`, and asks for an update when its ranks light again, and after it ends.
 local function RememberHot(spell, keys, ends)
   local left = ends - Now()
   if left <= 0 then return end
@@ -440,7 +445,10 @@ local function RememberHot(spell, keys, ends)
       people[key], new = { ends = ends, guid = guid }, true
     end
   end
-  if new and C_Timer and C_Timer.After then C_Timer.After(left + 0.05, Glow.Request) end
+  if new and C_Timer and C_Timer.After then
+    if left > Refresh() then C_Timer.After(left - Refresh() + 0.05, Glow.Request) end
+    C_Timer.After(left + 0.05, Glow.Request)
+  end
 end
 
 -- What is remembered of a spell under a key, unless it is on someone else of
@@ -450,13 +458,17 @@ local function Entry(spell, key, guid)
   if entry and not (entry.guid and guid and entry.guid ~= guid) then return entry end
 end
 
+-- Whether your heal over time of `spell` is remembered on the person, and
+-- if so whether it is about to end (the last /dr refresh seconds).
 local function RememberedHot(spell, keys)
   local guid = GuidIn(keys)
+  local ending = false
   for _, key in ipairs(keys) do
     local entry = Entry(spell, key, guid)
-    if entry and entry.ends > Now() then return true end
+    if entry and entry.ends - Refresh() > Now() then return true, false end
+    if entry and entry.ends > Now() then ending = true end
   end
-  return false
+  return ending, ending
 end
 
 local function ForgetHot(spell, keys)
@@ -546,8 +558,15 @@ local function RunningHots(heals, unit)
       if unit then answer, ends = OwnHot(spell, unit) end
       if answer == "yes" then
         if ends then RememberHot(spell, keys, ends) end
+        -- About to end: its ranks light again, for a recast on time.
+        if ends and ends - Now() <= Refresh() then answer = "ending soon" end
       elseif unit and (answer ~= "no" or AurasHidden(spell.ranks[1].id)) then
-        if RememberedHot(spell, keys) then answer = "remembered" end
+        local known, ending = RememberedHot(spell, keys)
+        if ending then
+          answer = "remembered, ending soon"
+        elseif known then
+          answer = "remembered"
+        end
       elseif unit then
         ForgetHot(spell, keys)
       end
@@ -979,7 +998,8 @@ local function LightGroupHeals(heals, want, alphas, set)
     local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks), MinimumShare())
     -- Also while too few are near or alive: no event tells when they are back.
     if #bands > 0 and members >= count then watching = true end
-    if RememberedHot(spell, GROUP_KEY) then
+    local known, ending = RememberedHot(spell, GROUP_KEY)
+    if known and not ending then
       note = "remembered"
     elseif #people >= count then
       local missing, hidden = MissingOf(people)

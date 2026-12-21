@@ -10,6 +10,7 @@ local DEFAULTS = {
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
   glowMinimum = 50,   -- percent of a heal that must land before its rank glows
+  hotRefresh = 3,     -- seconds before your heal over time ends that its ranks glow again
   glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
   forecast = true,    -- count the damage someone is about to take as missing health
   mouseover = false,  -- you heal whoever is under your mouse: the glow and the macros follow them
@@ -68,6 +69,14 @@ end
 -- missing health, 100 only when all of it would.
 function ns.SetGlowMinimum(percent)
   ns.db.glowMinimum = math.max(0, math.min(100, ns.Round(percent)))
+  if ns.Glow then ns.Glow.Request() end
+end
+
+-- How many seconds before your own heal over time ends its ranks glow again,
+-- so a recast can be timed, or made early, with the right rank.
+ns.REFRESH_MAX = 10
+function ns.SetHotRefresh(seconds)
+  ns.db.hotRefresh = math.max(0, math.min(ns.REFRESH_MAX, ns.Round(seconds)))
   if ns.Glow then ns.Glow.Request() end
 end
 
@@ -791,6 +800,8 @@ local function PrintHelp()
       .. OnOff(ns.db.mouseover) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
       .. OnOff(ns.db.glowInForms) .. ")",
+    "/dr refresh <0-10> - how many seconds before your heal over time ends its ranks glow again (now "
+      .. ns.db.hotRefresh .. ")",
     "/dr minimum <0-100> - how much of a heal must land before its rank glows, in percent (now " .. ns.db.glowMinimum .. ")",
     "/dr group <2-5> - how many of your group must be hurt before a group heal such as Prayer of Healing glows (now "
       .. ns.db.glowGroup .. ")",
@@ -855,6 +866,14 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
     ns.SetGlowMinimum(percent)
     ns.Print(("a rank glows when at least %d%% of it would land"):format(ns.db.glowMinimum))
+  elseif cmd == "refresh" then
+    local seconds = tonumber((arg:gsub("s$", "")))
+    if not seconds or seconds < 0 or seconds > ns.REFRESH_MAX then
+      ns.Print(("usage: /dr refresh <0-%d> (now %d)"):format(ns.REFRESH_MAX, ns.db.hotRefresh))
+      return
+    end
+    ns.SetHotRefresh(seconds)
+    ns.Print(("your heal over time glows again %d seconds before it ends"):format(ns.db.hotRefresh))
   elseif cmd == "group" then
     local count = tonumber(arg)
     if not count or count < ns.GROUP_MIN or count > ns.GROUP_MAX then
@@ -949,6 +968,9 @@ local function LoadSettings()
   if not helperOk then db.helper = DEFAULTS.helper end
   if not (db.glowMinimum >= 0 and db.glowMinimum <= 100 and db.glowMinimum % 1 == 0) then
     db.glowMinimum = DEFAULTS.glowMinimum
+  end
+  if not (db.hotRefresh >= 0 and db.hotRefresh <= ns.REFRESH_MAX and db.hotRefresh % 1 == 0) then
+    db.hotRefresh = DEFAULTS.hotRefresh
   end
   if not (db.glowGroup >= ns.GROUP_MIN and db.glowGroup <= ns.GROUP_MAX and db.glowGroup % 1 == 0) then
     db.glowGroup = DEFAULTS.glowGroup
