@@ -502,10 +502,18 @@ end
 -- How long your heal over time of a rank lasts and how long it takes to cast,
 -- as the game describes them: talents make some last longer than the data
 -- says (a druid's Rejuvenation 15 seconds, not 12) and cast faster.
+-- A rank whose text was not read takes the longest duration the game gave
+-- the spell's other ranks.
 local function HotTiming(rank)
-  local ok, res = pcall(function() return Analysis(rank.spell).results[rank.index] end)
-  res = ok and res or nil
-  return res and res.duration or rank.duration, res and res.cast or rank.cast
+  local ok, results = pcall(function() return Analysis(rank.spell).results end)
+  local res = ok and results and results[rank.index] or nil
+  local duration = res and res.duration or rank.duration
+  if ok and results and not (res and res.source == "game") then
+    for _, other in ipairs(results) do
+      if other.source == "game" and other.duration and other.duration > (duration or 0) then duration = other.duration end
+    end
+  end
+  return duration, res and res.cast or rank.cast
 end
 
 -- For /dr health: how long a heal over time has left, in whole seconds.

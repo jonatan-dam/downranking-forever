@@ -43,10 +43,13 @@ local function DurationLike(n, duration)
   return n >= duration * 0.5 and n <= duration * 2.5
 end
 
+-- The game's duration: the one number left from the data's length up to twice
+-- it (talents only lengthen), so "within 30 yards" or "up to 5 targets" is
+-- not taken for it.
 local function ShownDuration(numbers, used, duration)
   local found
   for i, n in ipairs(numbers) do
-    if not used[i] and DurationLike(n, duration) then
+    if not used[i] and n >= duration and n <= duration * 2 then
       if found then return nil end -- two candidates: cannot tell
       found = n
     end

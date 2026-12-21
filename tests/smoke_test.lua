@@ -229,7 +229,7 @@ C_Spell = {
       return ("Heals a friendly target for %d to %d and another %d over 21 sec."):format(
         math.floor(res.parts[1].low), math.floor(res.parts[1].high), math.floor(res.parts[2].amount))
     end
-    if rank and rank.spell.key == "rejuvenation" and probe.rejuvenation then -- talented: longer and bigger
+    if rank and rank.spell.key == "rejuvenation" and probe.rejuvenation and not probe.unloaded[id] then -- talented: longer and bigger
       local res = ns.EvaluateRank(rank, level, 200)
       return ("Heals the target for %d over %d sec."):format(
         math.floor(res.total * probe.rejuvenation.factor), probe.rejuvenation.duration)
@@ -1612,6 +1612,14 @@ do
   clock.now = 315.5
   ns.Glow.Request()
   check(litButtons() == "1", "after 15 seconds it glows again, got " .. litButtons())
+  -- A rank whose text the game has not loaded yet lasts as long as the others.
+  probe.unloaded[1058] = true
+  ns.Glow.Invalidate()
+  clock.now = 400
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-unloaded", 1058)
+  check(ns.Glow.DebugText():find("Rejuvenation remembered, 15 s left"),
+    "an unread rank takes the read ranks' 15 s, got " .. ns.Glow.DebugText())
+  probe.unloaded[1058] = nil
   probe.rejuvenation = nil
   ns.Glow.ForgetHotsForTest()
   clock.now = 212.5
@@ -2755,6 +2763,17 @@ do
         found and tostring(found[1].value) or "nothing", found and tostring(found[1].duration) or "-"))
   end
   check(ns.ReadDescription("Heals the target over 15 sec.", rank, model) == nil, "a duration alone is no amount")
+  local inYards = ns.ReadDescription(("Heals the target within 30 yards for %d."):format(math.floor(model.total * 1.74)), rank, model)
+  check(inYards and inYards[1].duration == nil, "a range in yards is no duration")
+  local wg = spellRank("DRUID", "wild-growth", 1)
+  local wm = ns.EvaluateRank(wg, 56, 0)
+  for _, factor in ipairs({ 1, 1.21, 2 }) do
+    local shown = math.floor(wm.total * factor)
+    local wf = ns.ReadDescription(("Heals up to 5 friendly party or raid members within 15 yards of the target for %d over 7 sec."):format(shown), wg, wm)
+    check(wf and wf[1].value == shown and wf[1].duration == 7,
+      ("Wild Growth x%s reads %d over 7 s, got %s over %s"):format(tostring(factor), shown,
+        wf and tostring(wf[1].value) or "nothing", wf and tostring(wf[1].duration) or "-"))
+  end
   local res
   local savedText = C_Spell.GetSpellDescription
   C_Spell.GetSpellDescription = function(id)

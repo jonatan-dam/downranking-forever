@@ -121,7 +121,7 @@ function Forecast.Ahead(list)
   local ahead = ns.GCD
   for _, res in ipairs(list) do
     if res.instantLow == nil then
-      ahead = math.max(ahead, math.min(res.rank.duration or 0, Forecast.HOT_AHEAD))
+      ahead = math.max(ahead, math.min(res.duration or res.rank.duration or 0, Forecast.HOT_AHEAD))
     end
     ahead = math.max(ahead, res.cast or 0)
   end
@@ -141,6 +141,11 @@ ns.OnEvent("UNIT_COMBAT", function(_, unit, action, _, amount)
   Forecast.AddHit(unit, amount)
 end)
 ns.OnEvent("PLAYER_TARGET_CHANGED", function() Forecast.Forget("target") end)
+-- The game may say you are out of combat when your fight's first hit comes:
+-- that hit counts again once the fight has begun.
+ns.OnEvent("PLAYER_REGEN_DISABLED", function()
+  if hits.player and ns.Glow then ns.Glow.Request() end
+end)
 ns.OnEvent("GROUP_ROSTER_UPDATE", function()
   for _, unit in ipairs(GROUP) do Forecast.Forget(unit) end
 end)
