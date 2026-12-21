@@ -83,11 +83,15 @@ local function Source(unit)
 end
 
 -- The recent hits on a unit: a list of { amount, weight }, newest last, with
--- `hidden` true when the game hides any amount. Nil when there are none.
+-- `hidden` true when the game hides any amount. Nil when there are none, and
+-- while the game says the person is out of combat: no more damage is coming
+-- after a fight, nor after a fall. Hits are still kept then, since the game
+-- may say so for a moment when a fight's first hit comes.
 function Forecast.Recent(unit)
   local source = unit and Source(unit)
   local list = source and hits[source]
   if not list then return nil end
+  if ns.Answer(UnitAffectingCombat, source) == false then return nil end
   local now = Now()
   local recent = { hidden = false }
   for _, hit in ipairs(list) do

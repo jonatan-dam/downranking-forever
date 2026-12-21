@@ -486,16 +486,32 @@ local function Entry(spell, key, guid)
 end
 
 -- Whether your heal over time of `spell` is remembered on the person, and
--- if so whether it is about to end (its last /dr refresh percent, plus its cast time).
+-- if so whether it is about to end (its last /dr refresh percent, plus its
+-- cast time), and when it ends.
 local function RememberedHot(spell, keys)
   local guid = GuidIn(keys)
-  local ending = false
+  local ending, ends = false, nil
   for _, key in ipairs(keys) do
     local entry = Entry(spell, key, guid)
-    if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false end
-    if entry and entry.ends > Now() then ending = true end
+    if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false, entry.ends end
+    if entry and entry.ends > Now() then ending, ends = true, entry.ends end
   end
-  return ending, ending
+  return ending, ending, ends
+end
+
+-- How long your heal over time of a rank lasts and how long it takes to cast,
+-- as the game describes them: talents make some last longer than the data
+-- says (a druid's Rejuvenation 15 seconds, not 12) and cast faster.
+local function HotTiming(rank)
+  local ok, res = pcall(function() return Analysis(rank.spell).results[rank.index] end)
+  res = ok and res or nil
+  return res and res.duration or rank.duration, res and res.cast or rank.cast
+end
+
+-- For /dr health: how long a heal over time has left, in whole seconds.
+local function LeftText(ends)
+  if not ends then return "" end
+  return (", %d s left"):format(math.max(0, math.floor(ends - Now() + 0.5)))
 end
 
 local function ForgetHot(spell, keys)
@@ -583,27 +599,33 @@ local function RunningHots(heals, unit)
     if HasPureHot(Analysis(spell), ranks) then
       any = true
       local answer, ends, rank = "no unit", nil, nil
+      local left = ""
       if unit then answer, ends, rank = OwnHot(spell, unit) end
       if answer == "yes" then
         -- About to end: its ranks light again, for a recast on time. When the
         -- game hides the end, your remembered cast tells.
         if ends then
-          RememberHot(spell, keys, ends, rank.duration, rank.cast)
-          if ends - Now() <= Window(rank.duration, rank.cast) then answer = "ending soon" end
-        elseif select(2, RememberedHot(spell, keys)) then
-          answer = "ending soon"
+          local duration, cast = HotTiming(rank)
+          RememberHot(spell, keys, ends, duration, cast)
+          if ends - Now() <= Window(duration, cast) then answer = "ending soon" end
+          left = LeftText(ends) .. " by its aura"
+        else
+          local _, ending, remembered = RememberedHot(spell, keys)
+          if ending then answer = "ending soon" end
+          left = remembered and (LeftText(remembered) .. " by your cast") or ", its end hidden"
         end
       elseif unit and (answer ~= "no" or AurasHidden(spell.ranks[1].id)) then
-        local known, ending = RememberedHot(spell, keys)
+        local known, ending, remembered = RememberedHot(spell, keys)
         if ending then
           answer = "remembered, ending soon"
         elseif known then
           answer = "remembered"
         end
+        left = LeftText(remembered)
       elseif unit then
         ForgetHot(spell, keys)
       end
-      answers[#answers + 1] = spell.name .. " " .. answer
+      answers[#answers + 1] = spell.name .. " " .. answer .. left
       if answer == "yes" or answer == "remembered" then running[spell] = true end
     end
   end
@@ -703,7 +725,8 @@ local function CastLanded(castID, spellID)
   if not rank then return end
   if rank.spell.group then keys = GROUP_KEY end -- Wild Growth: on your group, whoever that was
   if not keys then return end
-  RememberHot(rank.spell, keys, Now() + rank.duration, rank.duration, rank.cast)
+  local duration, cast = HotTiming(rank)
+  RememberHot(rank.spell, keys, Now() + duration, duration, cast)
   Glow.Request()
 end
 

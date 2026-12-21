@@ -104,6 +104,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
     mana = rank.mana,
     cast = cast,
     busy = busy,
+    duration = rank.duration,
     parts = parts,
     perMana = rank.mana > 0 and total / rank.mana or 0,
     perSecond = busy > 0 and total / busy or total,

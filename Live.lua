@@ -32,7 +32,46 @@ end
 -- 2 sec") or the total ("150 Shadow damage over 3 sec"), so both are tried.
 -- Returns nil when nothing is within 30%, e.g. only a duration is left.
 -- used marks numbers already taken by another effect.
-function ns.FindGameValue(numbers, used, part, channel)
+--
+-- A heal or damage over time (not channelled) with a known `duration` may be
+-- far above the data: talents raise both its amount and its duration (a
+-- druid's Rejuvenation: 15 sec instead of 12 and 1.7 times the total). So when
+-- nothing is within 30%, a number up to three times the data's counts too,
+-- unless it looks like the duration. Its value then also carries `duration`,
+-- the game's, when the text shows one number that can be it.
+local function DurationLike(n, duration)
+  return n >= duration * 0.5 and n <= duration * 2.5
+end
+
+local function ShownDuration(numbers, used, duration)
+  local found
+  for i, n in ipairs(numbers) do
+    if not used[i] and DurationLike(n, duration) then
+      if found then return nil end -- two candidates: cannot tell
+      found = n
+    end
+  end
+  return found
+end
+
+local function OverTime(numbers, used, part, duration)
+  local target = part.amount
+  if target <= 0 then return nil end
+  local best, bestDiff, bestIndex
+  for i, n in ipairs(numbers) do
+    local ratio = n / target
+    if not used[i] and ratio >= 0.7 and ratio <= 3 and not DurationLike(n, duration) then
+      local diff = math.abs(math.log(ratio))
+      if not bestDiff or diff < bestDiff then best, bestDiff, bestIndex = n, diff, i end
+    end
+  end
+  if not best then return nil end
+  used[bestIndex] = true
+  return { kind = "single", shown = best, ticks = 1, value = best, low = best, high = best,
+    duration = ShownDuration(numbers, used, duration) }
+end
+
+function ns.FindGameValue(numbers, used, part, channel, duration)
   local best, bestDiff, bestIndex
   if part.type == "direct" and part.high - part.low >= 1 then
     -- A range is about as wide as the model's; this skips pairs of unrelated
@@ -67,10 +106,15 @@ function ns.FindGameValue(numbers, used, part, channel)
     if best and bestDiff <= math.max(3, target * 0.3) then
       used[bestIndex] = true
       local value = best * perNumber
-      return { kind = "single", shown = best, ticks = perNumber, value = value, low = value, high = value }
+      local found = { kind = "single", shown = best, ticks = perNumber, value = value, low = value, high = value }
+      if part.type == "periodic" and not channel and duration then
+        found.duration = ShownDuration(numbers, used, duration)
+      end
+      return found
     end
     best, bestDiff, bestIndex = nil, nil, nil
   end
+  if part.type == "periodic" and not channel and duration then return OverTime(numbers, used, part, duration) end
   return nil
 end
 
@@ -83,7 +127,7 @@ function ns.ReadDescription(text, rank, model)
   for pass = 1, 2 do
     for i, part in ipairs(model.parts) do
       if (pass == 1) == (part.type == "direct") then
-        found[i] = ns.FindGameValue(numbers, used, part, rank.channel)
+        found[i] = ns.FindGameValue(numbers, used, part, rank.channel, rank.duration)
         if not found[i] then return nil end
       end
     end
@@ -234,10 +278,12 @@ function ns.EvaluateLive(rank, level, power)
   local base = ns.EvaluateRank(rank, level, 0)
   local first, total, fromRank, low, high = 0, 0, 0, 0, 0
   local instantLow
+  local duration = rank.duration -- the game's, if the text shows it (talents lengthen some)
   for i, part in ipairs(rank.parts) do
     local targets = ns.ChainFactor(part)
     local value = found[i]
     if part.type ~= "periodic" then instantLow = (instantLow or 0) + value.low end
+    if value.duration then duration = value.duration end
     first = first + value.value
     low = low + value.low
     high = high + value.high
@@ -261,6 +307,7 @@ function ns.EvaluateLive(rank, level, power)
     mana = mana,
     cast = cast,
     busy = busy,
+    duration = duration,
     parts = model.parts,
     perMana = mana > 0 and total / mana or 0,
     perSecond = busy > 0 and total / busy or total,

@@ -194,6 +194,8 @@ function UnitExists(unit)
 end
 function UnitCanAssist() return world.friendly ~= false end
 function UnitIsDeadOrGhost() return false end
+-- In a fight unless a test says otherwise (world.affecting = false).
+function UnitAffectingCombat() return world.affecting ~= false end
 function UnitIsFriend() return true end
 function UnitIsUnit(a, b)
   return world.selfTarget == true and ((a == "target" and b == "player") or (a == "player" and b == "target"))
@@ -226,6 +228,11 @@ C_Spell = {
       local res = ns.EvaluateRank(rank, level, 200)
       return ("Heals a friendly target for %d to %d and another %d over 21 sec."):format(
         math.floor(res.parts[1].low), math.floor(res.parts[1].high), math.floor(res.parts[2].amount))
+    end
+    if rank and rank.spell.key == "rejuvenation" and probe.rejuvenation then -- talented: longer and bigger
+      local res = ns.EvaluateRank(rank, level, 200)
+      return ("Heals the target for %d over %d sec."):format(
+        math.floor(res.total * probe.rejuvenation.factor), probe.rejuvenation.duration)
     end
     if not rank or rank.spell.key ~= "healing-wave" or probe.unloaded[id] then return "" end
     local res = ns.EvaluateRank(rank, level, 200, (probe.rank1NoPenalty and rank.rank == 1) and 1 or nil)
@@ -1498,7 +1505,7 @@ do
   auras.target = { [774] = { spellId = 774, sourceUnit = "player" } }
   eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
   check(litButtons() == "", "your Rejuvenation (rank 1) on the target: rank 2 does not glow, got " .. litButtons())
-  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation yes;"),
+  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation yes, its end hidden;"),
     "the record says yours is running, got " .. ns.Glow.DebugText())
 
   auras.target[774].sourceUnit = "party1"
@@ -1591,6 +1598,24 @@ do
   clock.now = 212.5
   ns.Glow.Request()
   check(litButtons() == "1", "after 12 seconds it glows again, got " .. litButtons())
+  -- Talents make Rejuvenation last 15 seconds: the game's description says
+  -- so, and your cast is remembered that long.
+  probe.rejuvenation = { factor = 1.74, duration = 15 }
+  ns.Glow.Invalidate()
+  clock.now = 300
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-talented", 1058)
+  check(litButtons() == "" and ns.Glow.DebugText():find("Rejuvenation remembered, 15 s left"),
+    "a talented cast is remembered for 15 s, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  clock.now = 314
+  ns.Glow.Request()
+  check(litButtons() == "", "14 seconds on, a talented Rejuvenation still runs, got " .. litButtons())
+  clock.now = 315.5
+  ns.Glow.Request()
+  check(litButtons() == "1", "after 15 seconds it glows again, got " .. litButtons())
+  probe.rejuvenation = nil
+  ns.Glow.ForgetHotsForTest()
+  clock.now = 212.5
+  ns.Glow.Invalidate()
   -- A new target does not carry what was cast on the old one.
   eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 1058)
   check(litButtons() == "", "cast again: it does not glow, got " .. litButtons())
@@ -2051,6 +2076,13 @@ do
     eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
     check(tick() == 1, "with them they do")
   end
+  -- Out of combat no more damage is coming: a fall, or the end of a fight.
+  world.affecting = false
+  hit("target", 100)
+  check(litButtons() == "2" and not F.Recent("target"), "out of combat a hit counts for nothing, got " .. litButtons())
+  world.affecting = nil
+  ns.Glow.Request()
+  check(litButtons() == "3", "the game saying so a moment late loses no hit, got " .. litButtons())
   for _ = 1, 20 do hit("target", 100) end
   check(#F.Recent("target") == F.MAX_HITS, "only the newest hits are kept")
   SlashCmdList.DOWNRANKFOREVER("forecast off")
@@ -2707,6 +2739,39 @@ do
   local found = ns.ReadDescription(text, rank, model)
   check(found and found[1].low == low and found[1].high == high,
     ("Holy Nova reads %d to %d, got %s"):format(low, high, found and (found[1].low .. " to " .. found[1].high) or "nothing"))
+end
+
+-- Talents raise a heal over time far above the data, and lengthen it: the
+-- druid's Rejuvenation and Regrowth (probe at level 56). The text's duration
+-- is never taken for the amount, and is read as the game's duration.
+do
+  local rank = spellRank("DRUID", "rejuvenation", 9)
+  local model = ns.EvaluateRank(rank, 56, 0)
+  for _, case in ipairs({ { 1, 12 }, { 1.74, 15 }, { 2.5, 15 } }) do
+    local shown = math.floor(model.total * case[1])
+    local found = ns.ReadDescription(("Heals the target for %d over %d sec."):format(shown, case[2]), rank, model)
+    check(found and found[1].value == shown and found[1].duration == case[2],
+      ("Rejuvenation x%s over %d s reads %d, got %s over %s"):format(tostring(case[1]), case[2], shown,
+        found and tostring(found[1].value) or "nothing", found and tostring(found[1].duration) or "-"))
+  end
+  check(ns.ReadDescription("Heals the target over 15 sec.", rank, model) == nil, "a duration alone is no amount")
+  local res
+  local savedText = C_Spell.GetSpellDescription
+  C_Spell.GetSpellDescription = function(id)
+    return id == rank.id and ("Heals the target for %d over 15 sec."):format(math.floor(model.total * 1.74)) or ""
+  end
+  res = ns.EvaluateLive(rank, 56, 0)
+  C_Spell.GetSpellDescription = savedText
+  check(res.source == "game" and res.duration == 15, "the game's duration is the rank's, got " .. tostring(res.duration))
+  check(ns.EvaluateRank(rank, 56, 0).duration == 12, "without a text the data's")
+  local regrowth = spellRank("DRUID", "regrowth", 9)
+  local rm = ns.EvaluateRank(regrowth, 56, 0)
+  local low, high = math.floor(rm.parts[1].low * 1.1), math.floor(rm.parts[1].high * 1.1)
+  local hot = math.floor(rm.parts[2].amount * 1.21 * 27 / 21)
+  local found = ns.ReadDescription(("Heals a friendly target for %d to %d and another %d over 27 sec."):format(low, high, hot),
+    regrowth, rm)
+  check(found and found[1].low == low and found[1].high == high and found[2].value == hot and found[2].duration == 27,
+    ("talented Regrowth reads %d to %d and %d over 27 s"):format(low, high, hot))
 end
 
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
