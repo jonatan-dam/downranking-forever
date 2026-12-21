@@ -411,7 +411,7 @@ end
 
 -- Your own heals over time the glow remembers, for when the game will not
 -- say (Forever hides most auras from addons in combat):
--- [spell] = { [person] = { ends = , duration = , guid = theirs if known } }. Filled from your casts and from
+-- [spell] = { [person] = { ends = , duration = , cast = , guid = theirs if known } }. Filled from your casts and from
 -- auras the game did show, with the time they end. A person is one of the
 -- keys of ns.PersonKeys, so yours on someone is still known after you target
 -- others and come back; a group heal's is kept under "group".
@@ -428,16 +428,20 @@ end
 
 -- When your heal over time is about to end, its ranks light again (/dr refresh).
 -- The last part of a heal over time lasting `duration` seconds, in seconds:
--- /dr refresh percent of it, so a long heal gets a longer warning.
-local function Window(duration)
-  return (duration or 0) * (ns.db.hotRefreshPercent or 0) / 100
+-- /dr refresh percent of it, so a long heal gets a longer warning. A heal with
+-- a cast time (Wild Growth) gets that much more, so the new one lands as the
+-- old one ends rather than after.
+local function Window(duration, cast)
+  local percent = ns.db.hotRefreshPercent or 0
+  if percent <= 0 then return 0 end
+  return (duration or 0) * percent / 100 + (cast or 0)
 end
 
 -- Asks for an update when the ranks of a heal over time ending then light
 -- again, and just after it ends.
-local function WakeFor(ends, duration)
+local function WakeFor(ends, duration, cast)
   if not (C_Timer and C_Timer.After) then return end
-  local left, window = ends - Now(), Window(duration)
+  local left, window = ends - Now(), Window(duration, cast)
   if window > 0 and left > window then C_Timer.After(left - window + 0.05, Glow.Request) end
   if left > 0 then C_Timer.After(left + 0.05, Glow.Request) end
 end
@@ -447,10 +451,10 @@ function Glow.RefreshChanged()
   local seen = {}
   for _, people in pairs(remembered) do
     for _, entry in pairs(people) do
-      local key = entry.ends .. "/" .. (entry.duration or 0)
+      local key = entry.ends .. "/" .. (entry.duration or 0) .. "/" .. (entry.cast or 0)
       if not seen[key] then
         seen[key] = true
-        WakeFor(entry.ends, entry.duration)
+        WakeFor(entry.ends, entry.duration, entry.cast)
       end
     end
   end
@@ -459,7 +463,7 @@ end
 
 -- Remembers your heal over time of `spell` on a person (a list of keys) until
 -- `ends`, and asks for an update when its ranks light again, and after it ends.
-local function RememberHot(spell, keys, ends, duration)
+local function RememberHot(spell, keys, ends, duration, cast)
   local left = ends - Now()
   if left <= 0 then return end
   local people = remembered[spell] or {}
@@ -467,11 +471,11 @@ local function RememberHot(spell, keys, ends, duration)
   local new, guid = false, GuidIn(keys)
   for _, key in ipairs(keys) do
     local entry = people[key]
-    if not entry or entry.ends ~= ends or entry.guid ~= guid or entry.duration ~= duration then
-      people[key], new = { ends = ends, guid = guid, duration = duration }, true
+    if not entry or entry.ends ~= ends or entry.guid ~= guid or entry.duration ~= duration or entry.cast ~= cast then
+      people[key], new = { ends = ends, guid = guid, duration = duration, cast = cast }, true
     end
   end
-  if new then WakeFor(ends, duration) end
+  if new then WakeFor(ends, duration, cast) end
 end
 
 -- What is remembered of a spell under a key, unless it is on someone else of
@@ -482,13 +486,13 @@ local function Entry(spell, key, guid)
 end
 
 -- Whether your heal over time of `spell` is remembered on the person, and
--- if so whether it is about to end (the last /dr refresh seconds).
+-- if so whether it is about to end (its last /dr refresh percent, plus its cast time).
 local function RememberedHot(spell, keys)
   local guid = GuidIn(keys)
   local ending = false
   for _, key in ipairs(keys) do
     local entry = Entry(spell, key, guid)
-    if entry and entry.ends - Window(entry.duration) > Now() then return true, false end
+    if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false end
     if entry and entry.ends > Now() then ending = true end
   end
   return ending, ending
@@ -553,7 +557,8 @@ local function OwnHot(spell, unit)
         if mine then
           local okEnds, ends = pcall(Field, aura, "expirationTime")
           if okEnds and ns.Readable(ends) and type(ends) == "number" and ends > 0 then
-            return "yes", ends, rank.duration
+            return "yes", ends, rank
+
           end
           return "yes"
         end
@@ -577,12 +582,17 @@ local function RunningHots(heals, unit)
   for spell, ranks in pairs(heals) do
     if HasPureHot(Analysis(spell), ranks) then
       any = true
-      local answer, ends, duration = "no unit", nil, nil
-      if unit then answer, ends, duration = OwnHot(spell, unit) end
+      local answer, ends, rank = "no unit", nil, nil
+      if unit then answer, ends, rank = OwnHot(spell, unit) end
       if answer == "yes" then
-        if ends then RememberHot(spell, keys, ends, duration) end
-        -- About to end: its ranks light again, for a recast on time.
-        if ends and ends - Now() <= Window(duration) then answer = "ending soon" end
+        -- About to end: its ranks light again, for a recast on time. When the
+        -- game hides the end, your remembered cast tells.
+        if ends then
+          RememberHot(spell, keys, ends, rank.duration, rank.cast)
+          if ends - Now() <= Window(rank.duration, rank.cast) then answer = "ending soon" end
+        elseif select(2, RememberedHot(spell, keys)) then
+          answer = "ending soon"
+        end
       elseif unit and (answer ~= "no" or AurasHidden(spell.ranks[1].id)) then
         local known, ending = RememberedHot(spell, keys)
         if ending then
@@ -693,7 +703,7 @@ local function CastLanded(castID, spellID)
   if not rank then return end
   if rank.spell.group then keys = GROUP_KEY end -- Wild Growth: on your group, whoever that was
   if not keys then return end
-  RememberHot(rank.spell, keys, Now() + rank.duration, rank.duration)
+  RememberHot(rank.spell, keys, Now() + rank.duration, rank.duration, rank.cast)
   Glow.Request()
 end
 

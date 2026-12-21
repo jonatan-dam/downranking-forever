@@ -16,6 +16,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
 | 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
 | 8 | A settings page | `feature/settings-page` | needs in-game check |
+| 9 | Light a heal over time again before yours ends | `feature/hot-refresh` | needs in-game check |
 
 Each branch is built on the one above it. `fix/review-findings`, on top of them all, fixes what the review of items 2 to 8 found. Check that one in game, then merge it: it brings the rest along.
 
@@ -55,6 +56,10 @@ Choose the rank that covers the missing health plus the damage that will land wh
 ### 8. A settings page
 
 A page in the game's Options window (AddOns) for what was only slash commands, with the new settings above. To check in game: the sliders, the dropdown and the section titles, which no installed Forever addon uses. `/dr options` names any the client refused.
+
+### 9. Light a heal over time again before yours ends
+
+Asked for after the first in-game test: recasting a few seconds early is normal, and the glow should still show the right rank then. `/dr refresh` (20% at first) is a share of each heal's own duration, plus its cast time. To check in game: whether the game lets you cast a lower rank of Rejuvenation over your own higher one. If it refuses, the glow should offer only that rank or higher in this window.
 
 ## Waiting
 

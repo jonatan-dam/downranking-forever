@@ -39,7 +39,7 @@ local OPTIONS = {
     min = 0, max = 100, step = 5, format = function(value) return ns.Round(value) .. "%" end,
     get = function() return ns.db.glowMinimum end, set = function(value) ns.SetGlowMinimum(value) end },
   { key = "hotRefreshPercent", kind = "number", name = "Light a heal over time again before it ends",
-    tip = "While your own Rejuvenation, Renew or Wild Growth ticks, its ranks stay dark. They light again in this last part of it, so you can recast it on time with the right rank. At 20% that is the last 3 seconds of a 15-second heal.",
+    tip = "While your own Rejuvenation, Renew or Wild Growth ticks, its ranks stay dark. They light again in this last part of it, so you can recast it on time with the right rank. At 20% that is the last 2.4 seconds of a 12-second Rejuvenation. A heal with a cast time lights that much sooner.",
     min = 0, max = 100, step = 5, format = function(value) return ns.Round(value) .. "%" end,
     get = function() return ns.db.hotRefreshPercent end, set = function(value) ns.SetHotRefresh(value) end },
   { key = "glowGroup", kind = "number", name = "People hurt before a group heal glows",

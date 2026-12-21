@@ -497,14 +497,16 @@ local function logged(pattern)
 end
 
 -- Saved settings from an older or damaged file: wrong types are reset, valid values kept.
-DownrankForeverDB = { tooltip = "yes", missing = false, rankMode = "sometimes", position = { "CENTER", 5 }, probe = 3 }
+DownrankForeverDB = { tooltip = "yes", missing = false, rankMode = "sometimes", position = { "CENTER", 5 }, probe = 3,
+  hotRefresh = 3 }
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
 check(ns.db and ns.db.tooltip == true and ns.db.rankMode == "known", "defaults applied")
 check(ns.db.missing == false, "a valid saved setting is kept")
 check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and probe report are dropped")
 ns.db.missing = true
-check(ns.db.glowMinimum == 50 and ns.db.glowGroup == 3, "the glow's defaults")
+check(ns.db.glowMinimum == 50 and ns.db.glowGroup == 3 and ns.db.hotRefreshPercent == 20 and ns.db.hotRefresh == nil,
+  "the glow's defaults, and the seconds of a test version are dropped")
 ns.db.glowMinimum = 0 -- most tests below light a rank at any missing health
 ns.db.hotRefreshPercent = 0 -- and keep a heal over time dark until it ends
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
@@ -2378,14 +2380,15 @@ do
   clock.now = 500
   eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", wg[1].id)
   check(groupGates() == "-,-", "your Wild Growth runs: it does not glow, got " .. groupGates())
+  -- A quarter of its 7 seconds is 1.75; its 3-second cast comes on top.
   SlashCmdList.DOWNRANKFOREVER("refresh 25")
-  clock.now = 505
+  clock.now = 502.1
   ns.Glow.Request()
-  check(groupGates() == "-,-", "2 of its 7 seconds left, more than a quarter: dark, got " .. groupGates())
-  clock.now = 505.4
+  check(groupGates() == "-,-", "4.9 seconds left: dark, got " .. groupGates())
+  clock.now = 502.4
   ns.Glow.Request()
   check(groupGates() == "1,0" and ns.Glow.DebugText():find("Wild Growth 3 of 3 needed, yours ending soon"),
-    "its last quarter: it glows, got " .. groupGates() .. " / " .. ns.Glow.DebugText())
+    "4.6 left, its last quarter and its cast: it glows, got " .. groupGates() .. " / " .. ns.Glow.DebugText())
   SlashCmdList.DOWNRANKFOREVER("refresh 0")
   check(groupGates() == "-,-", "with /dr refresh 0 dark again, got " .. groupGates())
   clock.now = 507.5
