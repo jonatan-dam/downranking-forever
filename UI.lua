@@ -221,7 +221,10 @@ local function Summary(spell, analysis)
       end
     end
   else
-    notes[#notes + 1] = "Estimated from the addon's data for this level and spell power."
+    local talented = analysis.results[1] and analysis.results[1].talented
+    notes[#notes + 1] = talented
+      and "Estimated from the addon's data for this level and spell power, with your talents as your tooltips show them."
+      or "Estimated from the addon's data for this level and spell power."
     if analysis.level > ns.MEASURED_TO then
       notes[#notes + 1] = ("Above level %d the penalty extends the rule measured in the beta."):format(ns.MEASURED_TO)
     end
@@ -235,7 +238,7 @@ local function Summary(spell, analysis)
   if spell.unverified then
     notes[#notes + 1] = "This spell's numbers are not confirmed yet."
   end
-  notes[#notes + 1] = "Crits and talents raise every rank by the same share, so they do not change which rank is best."
+  notes[#notes + 1] = "Crits raise every rank by the same share, so they do not change which rank is best."
   lines[#lines + 1] = ns.Color("9d9d9d", table.concat(notes, " "))
   return table.concat(lines, "\n")
 end

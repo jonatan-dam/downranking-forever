@@ -376,7 +376,9 @@ end
 -- when it can read the description (source = "game"). When it cannot, the
 -- amount is the data's (source = "data"); ns.AnalyzeSpell then scales it to
 -- match the ranks the game did describe.
-function ns.EvaluateLive(rank, level, power)
+-- `shared`, from ns.AnalyzeSpell, keeps the spell's talent factors for its
+-- other ranks, so the texts are gathered once per analysis.
+function ns.EvaluateLive(rank, level, power, shared)
   local model = ns.EvaluateRank(rank, level, power)
   local mana = ns.GameManaCost(rank.id)
   local gameMana = mana ~= nil and mana > 0
@@ -389,7 +391,13 @@ function ns.EvaluateLive(rank, level, power)
   -- The text is read around the estimate with your talents, if they show;
   -- failing that, around the data's.
   local text = ns.GameDescription(rank.id)
-  local factors = text and ns.SpellFactors(rank.spell, level, power)
+  local factors
+  if text and shared and shared.factorsDone then
+    factors = shared.factors
+  elseif text then
+    factors = ns.SpellFactors(rank.spell, level, power)
+    if shared then shared.factors, shared.factorsDone = factors, true end
+  end
   local found = factors and ns.ReadDescription(text, rank, ns.EvaluateRank(rank, level, power, nil, factors))
   found = found or (text and ns.ReadDescription(text, rank, model))
   if not found then
@@ -446,6 +454,11 @@ end
 local factorMemo = {}
 local lastFactors = {}
 
+-- For the tests: forgets the factors kept for planning.
+function ns.ForgetTalentsForTest()
+  lastFactors, factorMemo = {}, {}
+end
+
 function ns.SpellFactors(spell, level, power)
   local entries, texts = {}, { level, power }
   for _, rank in ipairs(spell.ranks) do
@@ -457,14 +470,21 @@ function ns.SpellFactors(spell, level, power)
   end
   local key = table.concat(texts, "\n")
   local memo = factorMemo[spell]
-  if memo and memo.key == key then return memo.factors end
-  for _, entry in ipairs(entries) do
-    entry.numbers = ns.ParseNumbers(entry.text)
-    entry.model = ns.EvaluateRank(entry.rank, level, power)
+  local factors
+  if memo and memo.key == key then
+    factors = memo.factors
+  else
+    for _, entry in ipairs(entries) do
+      entry.numbers = ns.ParseNumbers(entry.text)
+      entry.model = ns.EvaluateRank(entry.rank, level, power)
+    end
+    factors = ns.FindTalentFactors(entries)
+    factorMemo[spell] = { key = key, factors = factors }
   end
-  local factors = ns.FindTalentFactors(entries)
-  factorMemo[spell] = { key = key, factors = factors }
-  if #entries >= 2 then lastFactors[spell] = factors end
+  -- In combat the texts may be the last ones from before the fight while
+  -- spell power is not: planning keeps the factors found out of combat.
+  local fighting = InCombatLockdown and InCombatLockdown()
+  if #entries >= 2 and not fighting then lastFactors[spell] = factors end
   return factors
 end
 

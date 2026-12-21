@@ -166,9 +166,11 @@ end
 function ns.AnalyzeSpell(spell, level, power, isAvailable, evaluate)
   evaluate = evaluate or ns.EvaluateRank
   local live = evaluate == ns.EvaluateLive -- planning with talents (ns.Evaluator) is not
+  local shared = live and {} or nil -- what EvaluateLive works out once for all ranks
   local results, best, top, fastest = {}, nil, nil, nil
   for i, rank in ipairs(spell.ranks) do
-    local res = evaluate(rank, level, power)
+    local res
+    if live then res = evaluate(rank, level, power, shared) else res = evaluate(rank, level, power) end
     res.available = isAvailable(rank, level) and true or false
     results[i] = res
   end

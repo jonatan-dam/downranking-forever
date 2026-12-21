@@ -2859,9 +2859,36 @@ do
   local m40 = ns.EvaluateRank(touch, 40, 0)
   check(not plan.live and plan.results[5].talented and near(plan.results[5].total, m40.total * 1.5),
     ("planning at level 40 keeps the talents: %d, got %s"):format(math.floor(m40.total * 1.5), tostring(plan.results[5].total)))
+  local scaled = ns.EvaluateRank(touch, 56, 0, nil, { 1.5 })
+  check(near(scaled.low, m5.low * 1.5) and near(scaled.high, m5.high * 1.5) and near(scaled.instantLow, m5.instantLow * 1.5)
+    and scaled.talented and not m5.talented, "a factor scales the range and the direct part")
+  -- In combat the factors found are not kept for planning.
+  ns.ForgetTalentsForTest()
+  world.combat = true
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "texts read in combat do not set the planning factors")
+  world.combat = false
+  -- New texts or spell power: worked out again. Without talents, none kept.
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) ~= ns.EvaluateRank, "out of combat they do")
+  C_Spell.GetSpellDescription = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank or rank.spell.key ~= "healing-touch" then return "" end
+    local m = ns.EvaluateRank(rank, 56, 0)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low), math.floor(m.high))
+  end
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "talents gone: planning uses the data again")
+  -- An analysis gathers the texts once, not once per rank.
+  local asked = 0
+  local plainText = C_Spell.GetSpellDescription
+  C_Spell.GetSpellDescription = function(id) asked = asked + 1; return plainText(id) end
+  ns.AnalyzeSpell(touch.spell, 56, 1, function() return true end, ns.EvaluateLive)
+  check(asked <= 2 * #touch.spell.ranks, ("an analysis asks for each text about twice, asked %d for %d ranks"):format(asked, #touch.spell.ranks))
   ns.playerClass = "PRIEST"
   check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "another class plans with the data")
   C_Spell.GetSpellDescription, ns.playerClass = savedText, savedClass
+  ns.ForgetTalentsForTest()
 end
 
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
