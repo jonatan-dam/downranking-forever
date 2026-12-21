@@ -53,14 +53,17 @@ end
 -- low/high are the first target's range for direct effects.
 -- parts lists each effect for the first target (periodic amounts over all ticks).
 -- shareOverride replaces the level penalty (1 = no penalty), for comparisons.
-function ns.EvaluateRank(rank, level, power, shareOverride)
+-- factors, if given, multiplies each effect (by its index in rank.parts): the
+-- player's talents, as ns.FindTalentFactors measured them. talented is then true.
+function ns.EvaluateRank(rank, level, power, shareOverride, factors)
   local share = shareOverride or ns.BonusShare(level, rank.level)
   local levels = max(0, min(level, rank.maxLevel or rank.level) - rank.level)
 
   local fromRank, fromGear, first, spread = 0, 0, 0, 0
   local instantLow -- low end of the direct effects on the first target; nil for a pure heal over time
   local parts = {}
-  for _, part in ipairs(rank.parts) do
+  for i, part in ipairs(rank.parts) do
+    local factor = factors and factors[i] or 1
     -- The game truncates per-level growth to whole points.
     local value = part.base + floor((part.perLevel or 0) * levels + 1e-6)
     local bonus = (part.coef or 0) * power * share
@@ -69,9 +72,10 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
       ticks = part.ticks or 1
       value, bonus = value * ticks, bonus * ticks
     elseif part.variance then
-      halfSpread = part.base * part.variance / 2
-      spread = spread + part.base * part.variance
+      halfSpread = part.base * part.variance / 2 * factor
+      spread = spread + part.base * part.variance * factor
     end
+    value, bonus = value * factor, bonus * factor
     local amount = value + bonus
     parts[#parts + 1] = {
       type = part.type,
@@ -105,6 +109,7 @@ function ns.EvaluateRank(rank, level, power, shareOverride)
     cast = cast,
     busy = busy,
     duration = rank.duration,
+    talented = factors ~= nil,
     parts = parts,
     perMana = rank.mana > 0 and total / rank.mana or 0,
     perSecond = busy > 0 and total / busy or total,
@@ -160,7 +165,7 @@ end
 -- ns.EvaluateLive reads the game's own numbers instead.
 function ns.AnalyzeSpell(spell, level, power, isAvailable, evaluate)
   evaluate = evaluate or ns.EvaluateRank
-  local live = evaluate ~= ns.EvaluateRank
+  local live = evaluate == ns.EvaluateLive -- planning with talents (ns.Evaluator) is not
   local results, best, top, fastest = {}, nil, nil, nil
   for i, rank in ipairs(spell.ranks) do
     local res = evaluate(rank, level, power)

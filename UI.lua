@@ -61,7 +61,8 @@ local function RowOnEnter(self)
   local spell = rank.spell
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:AddLine(("%s (%s)"):format(ns.GetSpellName(spell), ns.RankLabel(rank)), 1, 0.82, 0)
-  local source = "Estimated from the addon's data"
+  local source = res.talented and "Estimated from the addon's data, with your talents as your tooltips show them"
+    or "Estimated from the addon's data"
   if res.source == "game" then
     source = "Numbers from the game"
   elseif self.live and res.gameMana then
@@ -547,7 +548,8 @@ function UI.Refresh()
   frame.headers.perSecond:SetText(ns.SpeedLabel(spell))
   frame.modeText:SetText(("%s, %s"):format(
     ns.UsesSpellbook(spell, level) and "Your spellbook" or "Ranks by level",
-    analysis.live and "game numbers" or "estimated"))
+    analysis.live and "game numbers"
+      or (analysis.results[1] and analysis.results[1].talented) and "estimated with your talents" or "estimated"))
 
   for i, res in ipairs(analysis.results) do
     local row = frame.rows[i]

@@ -2793,6 +2793,77 @@ do
     ("talented Regrowth reads %d to %d and %d over 27 s"):format(low, high, hot))
 end
 
+-- Talent factors: the ratio of the game's numbers to the data's that the
+-- ranks of a spell share. Texts as a level 56 druid's, at 0 spell power.
+do
+  local function entries(key, lvl, make)
+    local list = {}
+    for _, s in ipairs(ns.Spells.DRUID) do
+      if s.key == key then
+        for _, rank in ipairs(s.ranks) do
+          if rank.level <= lvl then
+            local model = ns.EvaluateRank(rank, lvl, 0)
+            list[#list + 1] = { numbers = ns.ParseNumbers(make(model, rank)), model = model, rank = rank }
+          end
+        end
+      end
+    end
+    return list
+  end
+  local function near(value, want) return value and math.abs(value / want - 1) < 0.02 end
+  local rejuv = ns.FindTalentFactors(entries("rejuvenation", 56, function(m)
+    return ("Heals the target for %d over 15 sec."):format(math.floor(m.total * 1.74))
+  end))
+  check(rejuv and near(rejuv[1], 1.74), "Rejuvenation's factor is 1.74, got " .. tostring(rejuv and rejuv[1]))
+  local regrowth = ns.FindTalentFactors(entries("regrowth", 56, function(m)
+    return ("Heals a friendly target for %d to %d and another %d over 27 sec."):format(
+      math.floor(m.parts[1].low * 1.1), math.floor(m.parts[1].high * 1.1), math.floor(m.parts[2].amount * 1.556))
+  end))
+  check(regrowth and near(regrowth[1], 1.1) and near(regrowth[2], 1.556),
+    ("Regrowth's factors are 1.1 and 1.556, got %s and %s"):format(tostring(regrowth and regrowth[1]), tostring(regrowth and regrowth[2])))
+  local plain = ns.FindTalentFactors(entries("healing-touch", 56, function(m)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low), math.floor(m.high))
+  end))
+  check(plain == nil, "without talents there is no factor, got " .. tostring(plain and plain[1]))
+  local growth = ns.FindTalentFactors(entries("wild-growth", 60, function(m)
+    return ("Heals up to 5 friendly party or raid members within 15 yards of the target for %d over 7 sec."):format(
+      math.floor(m.total * 1.21))
+  end))
+  check(growth and near(growth[1], 1.21), "Wild Growth's factor is 1.21, got " .. tostring(growth and growth[1]))
+  -- Another number that grows with the ranks: the factor nearer 1 wins.
+  local decoy = ns.FindTalentFactors(entries("rejuvenation", 56, function(m)
+    return ("Absorbs %d damage and heals the target for %d over 15 sec."):format(math.floor(m.total * 2), math.floor(m.total * 1.2))
+  end))
+  check(decoy and near(decoy[1], 1.2), "of two growing numbers the nearer is the amount, got " .. tostring(decoy and decoy[1]))
+  local one = entries("healing-touch", 1, function(m) return ("Heals for %d to %d."):format(math.floor(m.low), math.floor(m.high)) end)
+  check(#one == 1 and ns.FindTalentFactors(one) == nil, "one rank tells no factor")
+  local none = ns.FindTalentFactors(entries("healing-touch", 56, function() return "Heals a friendly target." end))
+  check(none == nil, "texts without amounts tell no factor")
+
+  -- A talent far above the data (+50%) is still read, and planning at another
+  -- level keeps it.
+  local savedText, savedClass = C_Spell.GetSpellDescription, ns.playerClass
+  ns.playerClass = "DRUID"
+  C_Spell.GetSpellDescription = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank or rank.spell.key ~= "healing-touch" then return "" end
+    local m = ns.EvaluateRank(rank, 56, 0)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low * 1.5), math.floor(m.high * 1.5))
+  end
+  local touch = spellRank("DRUID", "healing-touch", 5)
+  local m5 = ns.EvaluateRank(touch, 56, 0)
+  local res = ns.EvaluateLive(touch, 56, 0)
+  check(res.source == "game" and res.low == math.floor(m5.low * 1.5),
+    ("Healing Touch at +50%% reads %d, got %s from %s"):format(math.floor(m5.low * 1.5), tostring(res.low), res.source))
+  local plan = ns.AnalyzeSpell(touch.spell, 40, 0, function() return true end, ns.Evaluator(touch.spell, 40))
+  local m40 = ns.EvaluateRank(touch, 40, 0)
+  check(not plan.live and plan.results[5].talented and near(plan.results[5].total, m40.total * 1.5),
+    ("planning at level 40 keeps the talents: %d, got %s"):format(math.floor(m40.total * 1.5), tostring(plan.results[5].total)))
+  ns.playerClass = "PRIEST"
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "another class plans with the data")
+  C_Spell.GetSpellDescription, ns.playerClass = savedText, savedClass
+end
+
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
 GetSpellBonusHealing = function() return 200 end
 GetSpellBonusDamage = savedDamage

@@ -17,6 +17,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
 | 8 | A settings page | `feature/settings-page` | needs in-game check |
 | 9 | Light a heal over time again before yours ends | `feature/hot-refresh` | needs in-game check |
+| 10 | Your talents, from your tooltips | `fix/solo-test-findings`, `feature/talent-factor` | needs in-game check |
 
 Each branch is built on the one above it. `fix/review-findings`, on top of them all, fixes what the review of items 2 to 8 found. Check that one in game, then merge it: it brings the rest along.
 
@@ -60,6 +61,10 @@ A page in the game's Options window (AddOns) for what was only slash commands, w
 ### 9. Light a heal over time again before yours ends
 
 Asked for after the first in-game test: recasting a few seconds early is normal, and the glow should still show the right rank then. `/dr refresh` (20% at first) is a share of each heal's own duration, plus its cast time. To check in game: whether the game lets you cast a lower rank of Rejuvenation over your own higher one. If it refuses, the glow should offer only that rank or higher in this window.
+
+### 10. Your talents, from your tooltips
+
+Found in the solo test: a level 56 druid's talents make Rejuvenation 1.74 times the data and 15 seconds long, too far from the data for the tooltip reader, so the addon fell back on untalented numbers and lit bigger ranks. Now each spell gets the factor its ranks' texts share (game number over data estimate, per effect), and every rank is read around the estimate times that factor. Planning views at another level or spell power keep the factor. The duration is read from the text too. To check in game: `/dr` shows "game numbers" for Rejuvenation and Regrowth with amounts as in their tooltips; at another level it says "estimated with your talents". Other classes are untested: a `/dr probe` from a talented priest, shaman or paladin would show it.
 
 ## Waiting
 

@@ -139,6 +139,124 @@ function ns.ReadDescription(text, rank, model)
 end
 
 ---------------------------------------------------------------------------
+-- Talents
+---------------------------------------------------------------------------
+
+-- Talents multiply every rank of a spell alike (+10% healing, a longer heal
+-- over time), and so does anything else the data leaves out. So each effect
+-- of a spell has one factor between the data and the game, which shows in
+-- the texts of its ranks: the ratio of shown number to estimate that most
+-- ranks share. Numbers that are not the amount do not line up that way: a
+-- duration, a range in yards or a tick interval stays the same while the
+-- amounts grow from rank to rank.
+local MIN_FACTOR, MAX_FACTOR = 0.5, 4
+local CLOSE = 1.06 -- ratios within 6% agree (rounding, and small ranks)
+local NO_TALENT = 0.02 -- factors this near 1 are rounding: the data is right
+
+-- The values one effect could have in a text: { value, first, last } with the
+-- indexes of the numbers it takes. A direct heal with a spread is an "X to Y"
+-- pair about as wide as the estimate times its ratio.
+local function Readings(numbers, used, part, channel)
+  local list = {}
+  if part.type == "direct" and part.high - part.low >= 1 then
+    for i = 1, #numbers - 1 do
+      local a, b = numbers[i], numbers[i + 1]
+      if not used[i] and not used[i + 1] and b > a then
+        local value = (a + b) / 2
+        if b - a <= (part.high - part.low) * 2 * value / part.amount + 3 then
+          list[#list + 1] = { value = value, first = i, last = i + 1 }
+        end
+      end
+    end
+    return list
+  end
+  local ticks = (part.type == "periodic" and channel) and (part.ticks or 1) or 1
+  for i, n in ipairs(numbers) do
+    if not used[i] then
+      list[#list + 1] = { value = n, first = i, last = i }
+      if ticks > 1 then list[#list + 1] = { value = n * ticks, first = i, last = i } end
+    end
+  end
+  return list
+end
+
+local function Distance(ratio, factor) return math.abs(math.log(ratio / factor)) end
+
+-- The factor of each effect, from the texts of a spell's ranks: `entries` is
+-- a list of { numbers = ns.ParseNumbers(text), model = ns.EvaluateRank(...),
+-- rank = }. Returns { [effect index] = factor }, or nil when fewer than two
+-- ranks are described or no factor is more than 2% from 1. An effect without a factor most ranks share is left
+-- out (the data's). Direct effects go first, and the numbers they take are
+-- not read again. Where readings tie, the factor nearest 1 wins.
+function ns.FindTalentFactors(entries)
+  if #entries < 2 then return nil end
+  local parts = entries[1].model.parts
+  local used = {}
+  for k = 1, #entries do used[k] = {} end
+  local factors, any = {}, false
+  for pass = 1, 2 do
+    for i, first in ipairs(parts) do
+      if (pass == 1) == (first.type == "direct") then
+        local readings = {}
+        for k, entry in ipairs(entries) do
+          local part = entry.model.parts[i]
+          readings[k] = {}
+          if part and part.amount > 0 then
+            for _, reading in ipairs(Readings(entry.numbers, used[k], part, entry.rank.channel)) do
+              reading.ratio = reading.value / part.amount
+              if reading.ratio >= MIN_FACTOR and reading.ratio <= MAX_FACTOR then
+                readings[k][#readings[k] + 1] = reading
+              end
+            end
+          end
+        end
+        -- The ratio most ranks share.
+        local best, bestCount
+        for k = 1, #entries do
+          for _, reading in ipairs(readings[k]) do
+            local count = 0
+            for m = 1, #entries do
+              for _, other in ipairs(readings[m]) do
+                if Distance(other.ratio, reading.ratio) <= math.log(CLOSE) then
+                  count = count + 1
+                  break
+                end
+              end
+            end
+            if not bestCount or count > bestCount
+                or (count == bestCount and math.abs(math.log(reading.ratio)) < math.abs(math.log(best))) then
+              best, bestCount = reading.ratio, count
+            end
+          end
+        end
+        if best and bestCount >= 2 and bestCount * 2 >= #entries then
+          -- Each rank's reading nearest that ratio; their median is the factor.
+          local ratios = {}
+          for k = 1, #entries do
+            local pick
+            for _, reading in ipairs(readings[k]) do
+              if Distance(reading.ratio, best) <= math.log(CLOSE)
+                  and (not pick or Distance(reading.ratio, best) < Distance(pick.ratio, best)) then
+                pick = reading
+              end
+            end
+            if pick then
+              ratios[#ratios + 1] = pick.ratio
+              for n = pick.first, pick.last do used[k][n] = true end
+            end
+          end
+          table.sort(ratios)
+          local n = #ratios
+          factors[i] = (ratios[math.floor((n + 1) / 2)] + ratios[math.floor(n / 2) + 1]) / 2
+          if math.abs(factors[i] - 1) > NO_TALENT then any = true end
+        end
+      end
+    end
+  end
+  return any and factors or nil
+end
+
+---------------------------------------------------------------------------
 -- Game API
 ---------------------------------------------------------------------------
 
@@ -268,8 +386,12 @@ function ns.EvaluateLive(rank, level, power)
   if castMs and castMs > 0 and not rank.channel then cast = castMs / 1000 end
   local busy = rank.channel and rank.cast or math.max(cast, ns.GCD)
 
+  -- The text is read around the estimate with your talents, if they show;
+  -- failing that, around the data's.
   local text = ns.GameDescription(rank.id)
-  local found = text and ns.ReadDescription(text, rank, model)
+  local factors = text and ns.SpellFactors(rank.spell, level, power)
+  local found = factors and ns.ReadDescription(text, rank, ns.EvaluateRank(rank, level, power, nil, factors))
+  found = found or (text and ns.ReadDescription(text, rank, model))
   if not found then
     model.gameMana = gameMana
     model.mana, model.cast, model.busy = mana, cast, busy
@@ -317,8 +439,38 @@ function ns.EvaluateLive(rank, level, power)
   }
 end
 
+-- Your talent factors by spell, from the texts the game gave its ranks
+-- (ns.FindTalentFactors). Worked out again only when a text, your level or
+-- your spell power changed. The last ones found are kept for planning
+-- (ns.Evaluator): talents stay the same at another level or spell power.
+local factorMemo = {}
+local lastFactors = {}
+
+function ns.SpellFactors(spell, level, power)
+  local entries, texts = {}, { level, power }
+  for _, rank in ipairs(spell.ranks) do
+    local text = ns.GameDescription(rank.id)
+    if type(text) == "string" and text ~= "" then
+      texts[#texts + 1] = text
+      entries[#entries + 1] = { text = text, rank = rank }
+    end
+  end
+  local key = table.concat(texts, "\n")
+  local memo = factorMemo[spell]
+  if memo and memo.key == key then return memo.factors end
+  for _, entry in ipairs(entries) do
+    entry.numbers = ns.ParseNumbers(entry.text)
+    entry.model = ns.EvaluateRank(entry.rank, level, power)
+  end
+  local factors = ns.FindTalentFactors(entries)
+  factorMemo[spell] = { key = key, factors = factors }
+  if #entries >= 2 then lastFactors[spell] = factors end
+  return factors
+end
+
 -- The game's numbers describe you as you are now: your class, your level and
--- your gear. Any what-if (another level, typed spell power) uses the data.
+-- your gear. Any what-if (another level, typed spell power) uses the data,
+-- with your talents as your texts show them.
 function ns.UsesGameNumbers(spell, level, powerOverridden)
   return ns.db ~= nil and ns.db.gameNumbers ~= false and not powerOverridden
     and spell.class == ns.playerClass and level == UnitLevel("player")
@@ -326,5 +478,9 @@ end
 
 function ns.Evaluator(spell, level, powerOverridden)
   if ns.UsesGameNumbers(spell, level, powerOverridden) then return ns.EvaluateLive end
+  local factors = ns.db ~= nil and ns.db.gameNumbers ~= false and spell.class == ns.playerClass and lastFactors[spell]
+  if factors then
+    return function(rank, atLevel, power) return ns.EvaluateRank(rank, atLevel, power, nil, factors) end
+  end
   return ns.EvaluateRank
 end
