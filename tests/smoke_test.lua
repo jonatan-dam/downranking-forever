@@ -2378,6 +2378,16 @@ do
   clock.now = 500
   eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", wg[1].id)
   check(groupGates() == "-,-", "your Wild Growth runs: it does not glow, got " .. groupGates())
+  SlashCmdList.DOWNRANKFOREVER("refresh 3")
+  clock.now = 503.9
+  ns.Glow.Request()
+  check(groupGates() == "-,-", "more than 3 seconds left: dark, got " .. groupGates())
+  clock.now = 504.1
+  ns.Glow.Request()
+  check(groupGates() == "1,0" and ns.Glow.DebugText():find("Wild Growth 3 of 3 needed, yours ending soon"),
+    "its last 3 seconds: it glows, got " .. groupGates() .. " / " .. ns.Glow.DebugText())
+  SlashCmdList.DOWNRANKFOREVER("refresh 0")
+  check(groupGates() == "-,-", "with /dr refresh 0 dark again, got " .. groupGates())
   clock.now = 507.5
   ns.Glow.Request()
   check(groupGates() == "1,0", "it ended: it glows again, got " .. groupGates())

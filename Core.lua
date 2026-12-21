@@ -77,7 +77,7 @@ end
 ns.REFRESH_MAX = 10
 function ns.SetHotRefresh(seconds)
   ns.db.hotRefresh = math.max(0, math.min(ns.REFRESH_MAX, ns.Round(seconds)))
-  if ns.Glow then ns.Glow.Request() end
+  if ns.Glow then ns.Glow.RefreshChanged() end
 end
 
 -- How many of your group must be hurt before a group heal glows.

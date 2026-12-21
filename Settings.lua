@@ -39,7 +39,7 @@ local OPTIONS = {
     min = 0, max = 100, step = 5, format = function(value) return ns.Round(value) .. "%" end,
     get = function() return ns.db.glowMinimum end, set = function(value) ns.SetGlowMinimum(value) end },
   { key = "hotRefresh", kind = "number", name = "Light a heal over time again before it ends",
-    tip = "While your own Rejuvenation or Renew ticks, its ranks stay dark. They light again this many seconds before it ends, so you can recast it on time with the right rank.",
+    tip = "While your own Rejuvenation, Renew or Wild Growth ticks, its ranks stay dark. They light again this many seconds before it ends, so you can recast it on time with the right rank.",
     min = 0, max = ns.REFRESH_MAX, step = 1, format = function(value) return ns.Round(value) .. " s" end,
     get = function() return ns.db.hotRefresh end, set = function(value) ns.SetHotRefresh(value) end },
   { key = "glowGroup", kind = "number", name = "People hurt before a group heal glows",

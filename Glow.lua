@@ -431,6 +431,29 @@ local function Refresh()
   return ns.db.hotRefresh or 0
 end
 
+-- Asks for an update when the ranks of a heal over time ending then light
+-- again, and just after it ends.
+local function WakeFor(ends)
+  if not (C_Timer and C_Timer.After) then return end
+  local left = ends - Now()
+  if Refresh() > 0 and left > Refresh() then C_Timer.After(left - Refresh() + 0.05, Glow.Request) end
+  if left > 0 then C_Timer.After(left + 0.05, Glow.Request) end
+end
+
+-- /dr refresh changed: the ranks of those remembered light again at another time.
+function Glow.RefreshChanged()
+  local seen = {}
+  for _, people in pairs(remembered) do
+    for _, entry in pairs(people) do
+      if not seen[entry.ends] then
+        seen[entry.ends] = true
+        WakeFor(entry.ends)
+      end
+    end
+  end
+  Glow.Request()
+end
+
 -- Remembers your heal over time of `spell` on a person (a list of keys) until
 -- `ends`, and asks for an update when its ranks light again, and after it ends.
 local function RememberHot(spell, keys, ends)
@@ -445,10 +468,7 @@ local function RememberHot(spell, keys, ends)
       people[key], new = { ends = ends, guid = guid }, true
     end
   end
-  if new and C_Timer and C_Timer.After then
-    if left > Refresh() then C_Timer.After(left - Refresh() + 0.05, Glow.Request) end
-    C_Timer.After(left + 0.05, Glow.Request)
-  end
+  if new then WakeFor(ends) end
 end
 
 -- What is remembered of a spell under a key, unless it is on someone else of
@@ -999,6 +1019,9 @@ local function LightGroupHeals(heals, want, alphas, set)
     -- Also while too few are near or alive: no event tells when they are back.
     if #bands > 0 and members >= count then watching = true end
     local known, ending = RememberedHot(spell, GROUP_KEY)
+    if ending then
+      note = note .. ", yours ending soon"
+    end
     if known and not ending then
       note = "remembered"
     elseif #people >= count then
