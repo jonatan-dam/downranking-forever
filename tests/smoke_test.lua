@@ -1814,6 +1814,64 @@ do
     ns.Glow.Request()
     check(litButtons() == "", "one with longer to go does not, got " .. litButtons())
     auras.target, world.combat = nil, true
+    -- The game refuses a lower rank over your own higher one that still ticks
+    -- ("a more powerful spell is already active"): rank 1 stays dark then.
+    do
+      local health = world.health
+      knownIDs[1430] = true
+      ns.RefreshKnown()
+      actions[2], actions[3] = { "spell", 774 }, { "spell", 1430 }
+      eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED")
+      ns.Glow.ForgetHotsForTest()
+      ns.Glow.Invalidate()
+      auras.target, world.combat, world.health = nil, true, world.maxHealth - 10
+      ns.Glow.Request()
+      check(litButtons() == "2", "a small wound, none ticking: rank 1 glows, got " .. litButtons())
+      local at = clock.now
+      cast("Anna", "s")() -- rank 2
+      check(litButtons() == "", "rank 2 just cast: dark, got " .. litButtons())
+      clock.now = at + 10
+      ns.Glow.Request()
+      check(litButtons() == "1", "rank 2 ending: rank 2 glows, as rank 1 is refused, got " .. litButtons())
+      clock.now = at + 12.5
+      ns.Glow.Request()
+      check(litButtons() == "2", "it ended: rank 1 glows again, got " .. litButtons())
+      -- The same by the aura, with its end shown or known from your cast.
+      world.combat = false
+      auras.target = { [1430] = { sourceUnit = "player", expirationTime = clock.now + 2 } }
+      ns.Glow.Request()
+      check(litButtons() == "3", "rank 3's aura ending: only rank 3 is left, got " .. litButtons())
+      auras.target[1430].expirationTime = nil
+      ns.Glow.Request()
+      check(litButtons() == "3", "its end hidden but remembered: the same, got " .. litButtons())
+      auras.target, world.combat, world.health = nil, true, health
+      actions[2], actions[3], knownIDs[1430] = nil, nil, nil
+      ns.RefreshKnown()
+      eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED")
+      ns.Glow.ForgetHotsForTest()
+      ns.Glow.Invalidate()
+    end
+    -- An enemy targeted: the heal lands on you, though the game may name the
+    -- enemy, or hide your own name.
+    do
+      target("Wolf")
+      world.friendly = false
+      ns.Glow.Request()
+      check(litButtons() == "1", "fighting a wolf, none on you: it glows, got " .. litButtons())
+      cast("Wolf", "w")()
+      check(litButtons() == "", "a heal named after the wolf is on you, got " .. litButtons())
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("by unit, as the name was an enemy's; .* remembered by player;"
+        .. " your casts seen since login: %d+ sent, %d+ landed; the one you would heal is known by player"),
+        "and /dr health says so, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+      ns.Glow.ForgetHotsForTest()
+      issecretvalue = function(value) return value == "Me" end
+      cast("Me-Realm", "x")()
+      check(litButtons() == "", "your own name hidden: still you, got " .. litButtons())
+      issecretvalue, world.friendly = nil, nil
+      ns.Glow.ForgetHotsForTest()
+      target("Anna")
+      cast("Anna", "y")() -- as the checks below expect
+    end
     output = {}
     for _, bad in ipairs({ "", "-1", "101", "soon" }) do SlashCmdList.DOWNRANKFOREVER("refresh " .. bad) end
     check(ns.db.hotRefreshPercent == 25 and logged("usage: /dr refresh <0%-100>"), "a bad number changes nothing")

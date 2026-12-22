@@ -73,6 +73,7 @@ local diag = {
   forecast = "-", -- what the damage to come was based on
   hots = "-", -- for each heal over time on your bars, whether yours runs on the unit
   curveRefusals = 0, alphaRefusals = 0, gateRefusals = 0, noOverlay = 0, lastRefusal = nil, lastError = nil,
+  sentCasts = 0, landedCasts = 0, -- your casts the game told of
   scans = {}, -- ["out"] and ["in"] (of combat): what the last bar scan found, step by step
 }
 -- Your heal ranks by action slot, as last read: [slot] = rank. A slot the
@@ -383,15 +384,20 @@ end
 -- A heal with a heal over time on top (Regrowth) counts its direct heal, a
 -- pure heal over time its whole total (ns.CoverAmount). Channelled heals
 -- (Tranquility) are left out: they heal the whole group for a long cast,
--- which one unit's missing health says little about. With `hotRunning`
+-- which one unit's missing health says little about. With `hotRunning` true
 -- (your own heal over time of this spell ticks on the unit) its pure heal
--- over time ranks are left out too: casting one again would waste mana.
+-- over time ranks are left out too: casting one again would waste mana. When
+-- it is about to end, `hotRunning` is the index of the rank that ticks: the
+-- game refuses a lower one over it ("a more powerful spell is already
+-- active"), so only those below it are left out.
 local function Candidates(analysis, ranks, hotRunning)
   local list = {}
   for rank in pairs(ranks) do
     local res = analysis.results[rank.index]
+    local refused = hotRunning and res and res.instantLow == nil
+      and (hotRunning == true or rank.index < hotRunning)
     if res and res.available and not rank.channel and (ns.CoverAmount(res) or 0) > 0
-        and Castable(rank) and not (hotRunning and res.instantLow == nil) then
+        and Castable(rank) and not refused then
       list[#list + 1] = res
     end
   end
@@ -411,7 +417,8 @@ end
 
 -- Your own heals over time the glow remembers, for when the game will not
 -- say (Forever hides most auras from addons in combat):
--- [spell] = { [person] = { ends = , duration = , cast = , guid = theirs if known } }. Filled from your casts and from
+-- [spell] = { [person] = { ends = , duration = , cast = , index = the rank's,
+-- guid = theirs if known } }. Filled from your casts and from
 -- auras the game did show, with the time they end. A person is one of the
 -- keys of ns.PersonKeys, so yours on someone is still known after you target
 -- others and come back; a group heal's is kept under "group".
@@ -461,18 +468,20 @@ function Glow.RefreshChanged()
   Glow.Request()
 end
 
--- Remembers your heal over time of `spell` on a person (a list of keys) until
+-- Remembers your heal over time of `rank` on a person (a list of keys) until
 -- `ends`, and asks for an update when its ranks light again, and after it ends.
-local function RememberHot(spell, keys, ends, duration, cast)
+local function RememberHot(rank, keys, ends, duration, cast)
   local left = ends - Now()
   if left <= 0 then return end
+  local spell, index = rank.spell, rank.index
   local people = remembered[spell] or {}
   remembered[spell] = people
   local new, guid = false, GuidIn(keys)
   for _, key in ipairs(keys) do
     local entry = people[key]
-    if not entry or entry.ends ~= ends or entry.guid ~= guid or entry.duration ~= duration or entry.cast ~= cast then
-      people[key], new = { ends = ends, guid = guid, duration = duration, cast = cast }, true
+    if not entry or entry.ends ~= ends or entry.guid ~= guid or entry.duration ~= duration or entry.cast ~= cast
+        or entry.index ~= index then
+      people[key], new = { ends = ends, guid = guid, duration = duration, cast = cast, index = index }, true
     end
   end
   if new then WakeFor(ends, duration, cast) end
@@ -487,16 +496,16 @@ end
 
 -- Whether your heal over time of `spell` is remembered on the person, and
 -- if so whether it is about to end (its last /dr refresh percent, plus its
--- cast time), and when it ends.
+-- cast time), when it ends, and the index of its rank.
 local function RememberedHot(spell, keys)
   local guid = GuidIn(keys)
-  local ending, ends = false, nil
+  local ending, ends, index = false, nil, nil
   for _, key in ipairs(keys) do
     local entry = Entry(spell, key, guid)
-    if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false, entry.ends end
-    if entry and entry.ends > Now() then ending, ends = true, entry.ends end
+    if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false, entry.ends, entry.index end
+    if entry and entry.ends > Now() then ending, ends, index = true, entry.ends, entry.index end
   end
-  return ending, ending, ends
+  return ending, ending, ends, index
 end
 
 -- How long your heal over time of a rank lasts and how long it takes to cast,
@@ -551,7 +560,7 @@ end
 
 -- Whether your own heal over time of `spell` is on `unit`: "yes", "no", or
 -- why it cannot be told ("hidden", "no API"). With "yes", also when it ends,
--- if the game says. Every rank's ID from the data is asked for; the game may
+-- if the game says, and which rank it is. Every rank's ID from the data is asked for; the game may
 -- hide any part of the answer, and a hidden value is never compared. The
 -- game gives the first aura of an ID only: when someone else's of the same
 -- rank comes first, yours is missed. Forever answers nil in combat for most
@@ -582,9 +591,8 @@ local function OwnHot(spell, unit)
           local okEnds, ends = pcall(Field, aura, "expirationTime")
           if okEnds and ns.Readable(ends) and type(ends) == "number" and ends > 0 then
             return "yes", ends, rank
-
           end
-          return "yes"
+          return "yes", nil, rank
         end
       end
     end
@@ -594,7 +602,8 @@ end
 
 -- For each spell on your bars with a pure heal over time rank: whether your
 -- own heal over time of it runs on `unit`. Returns { [spell] = true } for
--- those running, and whether any spell had such a rank. What the game shows
+-- those running, or the running rank's index for those about to end (see
+-- Candidates), and whether any spell had such a rank. What the game shows
 -- comes first. Where it cannot tell (in combat, or hidden), the heal over
 -- time is taken as running while one remembered on that person lasts
 -- ("remembered"). While auras are not hidden a plain "no" is believed, and
@@ -614,7 +623,7 @@ local function RunningHots(heals, unit)
         -- game hides the end, your remembered cast tells.
         if ends then
           local duration, cast = HotTiming(rank)
-          RememberHot(spell, keys, ends, duration, cast)
+          RememberHot(rank, keys, ends, duration, cast)
           if ends - Now() <= Window(duration, cast) then answer = "ending soon" end
           left = LeftText(ends) .. " by its aura"
         else
@@ -623,9 +632,9 @@ local function RunningHots(heals, unit)
           left = remembered and (LeftText(remembered) .. " by your cast") or ", its end hidden"
         end
       elseif unit and (answer ~= "no" or AurasHidden(spell.ranks[1].id)) then
-        local known, ending, remembered = RememberedHot(spell, keys)
+        local known, ending, remembered, index = RememberedHot(spell, keys)
         if ending then
-          answer = "remembered, ending soon"
+          answer, running[spell] = "remembered, ending soon", index
         elseif known then
           answer = "remembered"
         end
@@ -634,7 +643,11 @@ local function RunningHots(heals, unit)
         ForgetHot(spell, keys)
       end
       answers[#answers + 1] = spell.name .. " " .. answer .. left
-      if answer == "yes" or answer == "remembered" then running[spell] = true end
+      if answer == "yes" or answer == "remembered" then
+        running[spell] = true
+      elseif answer == "ending soon" then
+        running[spell] = rank.index
+      end
     end
   end
   table.sort(answers)
@@ -668,18 +681,30 @@ local GROUP_KEY = { "group" }
 
 -- The person a cast aimed at `name` goes to, and how that was found: the
 -- unit of that name, the name itself when no unit has it, or, when the game
--- hides or leaves out the name, whoever your heal lands on now.
+-- hides or leaves out the name, whoever your heal lands on now. So too when
+-- the name is that of someone you cannot heal: with an enemy targeted, your
+-- heal lands on you, whatever name the game gives.
 local function CastPerson(name)
   if ns.Readable(name) and type(name) == "string" and name ~= "" then
     local short = name:match("^[^%-]+") or name -- "Name-Realm" for other realms
+    local enemy = false
     for _, unit in ipairs(CAST_UNITS) do
-      if ns.PersonName(unit) == short then return ns.PersonKeys(unit), "by name" end
+      if ns.PersonName(unit) == short then
+        if unit == "player" or ns.Answer(UnitCanAssist, "player", unit) ~= false then
+          return ns.PersonKeys(unit), "by name"
+        end
+        enemy = true
+      end
+    end
+    if enemy then
+      local unit = ns.HealUnit()
+      return unit and ns.PersonKeys(unit), "by unit, as the name was an enemy's"
     end
     -- The game says whom you aimed at, yet may hide the names of units: then
     -- it is most likely the one you would heal now. Their keys are kept too.
     local keys, unit = { "name:" .. short }, ns.HealUnit()
     -- Not with the mouse on someone else: a click or a macro may have aimed there.
-    if not unit or unit == "player" or ns.PersonName(unit)
+    if not unit or ns.PersonName(unit)
         or (ns.Answer(UnitExists, "mouseover") and not ns.Answer(UnitIsUnit, "mouseover", unit)) then
       return keys, "by name, no unit"
     end
@@ -696,6 +721,7 @@ end
 
 local function CastSent(name, castID, spellID)
   local keys, how = CastPerson(name)
+  diag.sentCasts = diag.sentCasts + 1
   lastSent = { keys = keys, how = how, spellID = Plain(spellID, "number"), time = Now() }
   for id, cast in pairs(sent) do
     if Now() - cast.time > SENT_SECONDS then sent[id] = nil end
@@ -705,8 +731,16 @@ local function CastSent(name, castID, spellID)
   if castID then sent[castID] = lastSent end
 end
 
+-- What kinds of keys tell a person apart, for /dr health: never who they are.
+local function KeyKinds(keys)
+  local kinds = {}
+  for i, key in ipairs(keys or {}) do kinds[i] = key:match("^(%a+):") or key end
+  return #kinds > 0 and table.concat(kinds, "+") or "nothing"
+end
+
 -- Your cast landed. What the game said about it is kept for /dr health.
 local function CastLanded(castID, spellID)
+  diag.landedCasts = diag.landedCasts + 1
   local id = Plain(castID, "string")
   local cast = id and sent[id]
   if id then sent[id] = nil end
@@ -726,7 +760,7 @@ local function CastLanded(castID, spellID)
   end
   if rank or not ns.Readable(spellID) then
     diag.cast = {
-      time = Now(), rank = rank, how = keys and how or "on nobody known",
+      time = Now(), rank = rank, how = keys and how or "on nobody known", keys = KeyKinds(keys),
       spellHidden = not ns.Readable(spellID), castHidden = not ns.Readable(castID), sent = cast ~= nil,
     }
   end
@@ -734,17 +768,20 @@ local function CastLanded(castID, spellID)
   if rank.spell.group then keys = GROUP_KEY end -- Wild Growth: on your group, whoever that was
   if not keys then return end
   local duration, cast = HotTiming(rank)
-  RememberHot(rank.spell, keys, Now() + duration, duration, cast)
+  RememberHot(rank, keys, Now() + duration, duration, cast)
   Glow.Request()
 end
 
 -- The last heal over time you cast, as the addon saw it. Names are left out.
 local function CastText()
   local cast = diag.cast
-  if not cast then return "last heal over time cast: none seen since login" end
-  return ("last heal over time cast: %s, %.0f s ago, %s; the game %s its spell ID, %s its cast ID, and %s when it was sent"):format(
+  local unit = ns.HealUnit()
+  local seen = ("; your casts seen since login: %d sent, %d landed; the one you would heal is known by %s"):format(
+    diag.sentCasts, diag.landedCasts, KeyKinds(unit and ns.PersonKeys(unit)))
+  if not cast then return "last heal over time cast: none seen since login" .. seen end
+  return ("last heal over time cast: %s, %.0f s ago, %s; the game %s its spell ID, %s its cast ID, and %s when it was sent; remembered by %s"):format(
     cast.rank and (cast.rank.spell.name .. " rank " .. cast.rank.rank) or "unknown", Now() - cast.time, cast.how,
-    cast.spellHidden and "hid" or "showed", cast.castHidden and "hid" or "showed", cast.sent and "said" or "did not say")
+    cast.spellHidden and "hid" or "showed", cast.castHidden and "hid" or "showed", cast.sent and "said" or "did not say", cast.keys) .. seen
 end
 
 local function Cheaper(a, b)
@@ -796,7 +833,7 @@ function Glow.MissingBands(list, share)
 end
 
 -- The rank to cast for `missing`, from those you placed, or nil when too
--- little of any would land. With `hotRunning`, no pure heal over time rank.
+-- little of any would land. `hotRunning` as in Candidates.
 function Glow.Pick(analysis, ranks, missing, hotRunning, share)
   for res, band in pairs(Glow.MissingBands(Candidates(analysis, ranks, hotRunning), share)) do
     if missing > band[1] and (not band[2] or missing <= band[2]) then return res end
@@ -1059,10 +1096,10 @@ local function LightGroupHeals(heals, want, alphas, set)
     local people, members = ns.GroupPeople(spell)
     local count = GroupCount(spell)
     local note = ("%d of %d needed"):format(#people, count)
-    local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks), MinimumShare())
+    local known, ending, _, index = RememberedHot(spell, GROUP_KEY)
+    local bands = Glow.GroupBands(Candidates(Analysis(spell), ranks, ending and index), MinimumShare())
     -- Also while too few are near or alive: no event tells when they are back.
     if #bands > 0 and members >= count then watching = true end
-    local known, ending = RememberedHot(spell, GROUP_KEY)
     if ending then
       note = note .. ", yours ending soon"
     end
