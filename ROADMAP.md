@@ -8,18 +8,18 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 
 | # | Item | Branch | Status |
 | --- | --- | --- | --- |
-| 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
-| 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
-| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | confirmed in game on yourself (the cause was surnames); a party member is untested |
-| 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
-| 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
-| 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
-| 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 needs in-game check |
-| 8 | A settings page | `feature/settings-page` | needs in-game check |
-| 9 | Light a heal over time again before yours ends | `feature/hot-refresh` | needs in-game check |
-| 10 | Your talents, from your tooltips | `fix/solo-test-findings`, `feature/talent-factor` | needs in-game check |
+| 1 | Spell data for the installed game build | `data/build-71542` | done |
+| 2 | Group heals in the glow | `fix/glow-group-heals` | done; untested in a party |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | done (the cause was surnames); untested on a party member |
+| 4 | A minimum before glowing | `feature/glow-minimum` | done |
+| 5 | Skip ranks you cannot cast | `feature/glow-castable` | done; untested in game with low mana |
+| 6 | Mouseover healing | `feature/mouseover` | done; untested in game |
+| 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 done; untested on a party member. Stages 2 and 3 planned |
+| 8 | A settings page | `feature/settings-page` | done |
+| 9 | Light a heal over time again before yours ends | `feature/hot-refresh` | done |
+| 10 | Your talents, from your tooltips | `fix/solo-test-findings`, `feature/talent-factor` | done; other classes than druid untested |
 
-Each branch is built on the one above it. `fix/review-findings`, on top of them all, fixes what the review of items 2 to 8 found. Check that one in game, then merge it: it brings the rest along.
+All of it was merged together for 1.1.0, after solo tests on a level 56 druid.
 
 ### 1. Spell data for the installed game build
 

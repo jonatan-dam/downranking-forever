@@ -17,6 +17,7 @@ The newest version comes first. The packager uploads this file as the release no
 - **Damage forecast only in a fight**: hits count only while the person is in combat, so a fall or the last hits of a fight no longer light a bigger rank afterwards.
 - **Settings page**: the addon's options are now in the game's Options window, under AddOns. `/dr options` or the **Settings** button in the `/dr` window opens it. The slash commands still work.
 - After updating, restart the game fully: a `/reload` does not load the addon's new files.
+- **Not tried in game yet**: this version was tested solo on a druid. Healing in a party (group heals, and Rejuvenation or Renew remembered on party members), mouseover healing, staying dark without the mana for a rank, and other classes' talents have only been tested outside the game. If one misbehaves, type `/dr health` while it does, and report what it says.
 
 ## 1.0.1
 
