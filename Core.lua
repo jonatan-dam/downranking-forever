@@ -490,7 +490,9 @@ end
 -- What tells a person apart, whatever unit they are now: a list of keys, any
 -- of which may match later. You are "player". Others go by GUID and by name;
 -- the game may show one now and hide it in a fight, so both are kept. With
--- both hidden, only the unit itself is left, good until it changes.
+-- both hidden, only the unit itself is left, good until it changes. The name
+-- is the first name only, as not every call gives the rest: two people who
+-- share one are told apart by their GUIDs.
 function ns.PersonKeys(unit)
   if unit == "player" or Answer(UnitIsUnit, unit, "player") then return { "player" } end
   local keys = {}
@@ -502,11 +504,32 @@ function ns.PersonKeys(unit)
   return keys
 end
 
--- A unit's name without its realm, or nil when the game hides it.
+-- Splits a name in two: the first name, and what follows it, if anything. In
+-- Forever that is the surname ("Papa Johnson", perhaps with a realm after
+-- it); elsewhere the realm ("Papa-Realm").
+function ns.NameParts(name)
+  local names = Constants and Constants.CharacterNameSeparatorConsts
+  local separator = type(names) == "table" and names.CHARACTERNAME_SURNAME_SEPARATOR
+  if type(separator) == "string" and separator ~= "" then
+    local at, to = name:find(separator, 1, true)
+    if at and at > 1 then name = name:sub(1, at - 1) .. " " .. name:sub(to + 1) end
+  end
+  local first, second = name:match("^([^%s%-]+)[%s%-]*([^%s%-]*)")
+  return first, second ~= "" and second or nil
+end
+
+-- A unit's first name, or nil when the game hides it; and its surname
+-- (Forever) or realm, if the game gives one. Forever's UnitName gives the
+-- first name and the surname as two values.
 function ns.PersonName(unit)
   if type(UnitName) ~= "function" then return nil end
-  local ok, name = pcall(UnitName, unit)
-  if ok and ns.Readable(name) and type(name) == "string" and name ~= "" then return name end
+  local ok, name, second = pcall(UnitName, unit)
+  if not ok or not ns.Readable(name) or type(name) ~= "string" or name == "" then return nil end
+  local first, rest = ns.NameParts(name)
+  if not rest and ns.Readable(second) and type(second) == "string" and second ~= "" then
+    rest = ns.NameParts(second)
+  end
+  return first, rest
 end
 
 -- The people a group heal can land on: you and your party, living and not

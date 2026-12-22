@@ -1681,7 +1681,8 @@ do
   -- With names, your heal over time is remembered on the person, not on "target".
   do
     local names = { player = "Me", target = "Anna" }
-    function UnitName(unit) return names[unit] end
+    local surnames = {} -- [first name] = surname, given as Forever does
+    function UnitName(unit) return names[unit], surnames[names[unit]] end
     function UnitGUID(unit) return names[unit] and "Player-1-" .. names[unit] end
     local function target(name)
       names.target = name
@@ -1731,6 +1732,8 @@ do
     cast("Me", "c")()
     check(litButtons() == "1", "cast on yourself: Anna still glows, got " .. litButtons())
     cast("Carl-Realm", "d")()
+    check(table.concat(ns.Glow.BarLines(), "\n"):find("by name, no unit (its shape: xxxx-xxxxx)", 1, true),
+      "/dr health shows the shape of a name no unit has, never the name")
     target("Carl")
     check(litButtons() == "", "cast on Carl by a macro, then targeted, got " .. litButtons())
     -- The landing hides its spell ID, or also its cast ID: what was sent tells.
@@ -1851,18 +1854,35 @@ do
       ns.Glow.ForgetHotsForTest()
       ns.Glow.Invalidate()
     end
-    -- An enemy targeted: the heal lands on you, though the game may name the
-    -- enemy, or hide your own name.
+    -- Forever has surnames: UnitName gives the two parts, a cast the full name.
     do
-      target("Wolf")
+      surnames.Me, surnames.Anna = "Myself", "Smith"
+      for _, full in ipairs({ "Anna Smith", "Anna Smith-Realm", "Anna-Smith", "Anna", "Anna-Realm" }) do
+        fresh()
+        cast(full, "full")()
+        check(litButtons() == "", "cast on " .. full .. ": Anna is known, got " .. litButtons())
+      end
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("by first name; "), "a realm for a surname: by first name")
+      -- You and your target share a first name: the surname tells.
+      surnames.Me, names.player = nil, "Anna"
+      UnitName = function(unit) return names[unit], unit == "player" and "Jones" or surnames[names[unit]] end
+      fresh()
+      cast("Anna Jones", "jones")()
+      check(litButtons() == "1", "cast on yourself, Anna Jones: Anna Smith still glows, got " .. litButtons())
+      UnitName = function(unit) return names[unit], surnames[names[unit]] end
+      names.player, surnames.Me = "Me", "Myself"
+      -- An enemy targeted, or yourself: the heal is on you.
+      target("Me")
       world.friendly = false
+      ns.Glow.ForgetHotsForTest()
       ns.Glow.Request()
-      check(litButtons() == "1", "fighting a wolf, none on you: it glows, got " .. litButtons())
-      cast("Wolf", "w")()
-      check(litButtons() == "", "a heal named after the wolf is on you, got " .. litButtons())
-      check(table.concat(ns.Glow.BarLines(), "\n"):find("by unit, as the name was an enemy's; .* remembered by player;"
+      check(litButtons() == "1", "an enemy of your name, none on you: it glows, got " .. litButtons())
+      cast("Me Myself", "w")()
+      check(litButtons() == "", "your heal is on you, not on the enemy, got " .. litButtons())
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("by name; .* remembered by player;"
         .. " your casts seen since login: %d+ sent, %d+ landed; the one you would heal is known by player"),
         "and /dr health says so, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+      surnames.Me, surnames.Anna = nil, nil
       ns.Glow.ForgetHotsForTest()
       issecretvalue = function(value) return value == "Me" end
       cast("Me-Realm", "x")()

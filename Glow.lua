@@ -681,32 +681,32 @@ local GROUP_KEY = { "group" }
 
 -- The person a cast aimed at `name` goes to, and how that was found: the
 -- unit of that name, the name itself when no unit has it, or, when the game
--- hides or leaves out the name, whoever your heal lands on now. So too when
--- the name is that of someone you cannot heal: with an enemy targeted, your
--- heal lands on you, whatever name the game gives.
+-- hides or leaves out the name, whoever your heal lands on now. In Forever
+-- the name given is the full one, surname included, while UnitName gives it
+-- in two parts: both are compared by their parts.
 local function CastPerson(name)
   if ns.Readable(name) and type(name) == "string" and name ~= "" then
-    local short = name:match("^[^%-]+") or name -- "Name-Realm" for other realms
-    local enemy = false
+    local first, second = ns.NameParts(name)
+    first = first or name
+    local sameFirst
     for _, unit in ipairs(CAST_UNITS) do
-      if ns.PersonName(unit) == short then
-        if unit == "player" or ns.Answer(UnitCanAssist, "player", unit) ~= false then
-          return ns.PersonKeys(unit), "by name"
-        end
-        enemy = true
+      local unitFirst, unitSecond = ns.PersonName(unit)
+      -- Never an enemy: a heal does not land there.
+      if unitFirst == first and (unit == "player" or ns.Answer(UnitCanAssist, "player", unit) ~= false) then
+        if not second or not unitSecond or second == unitSecond then return ns.PersonKeys(unit), "by name" end
+        sameFirst = sameFirst or unit
       end
     end
-    if enemy then
-      local unit = ns.HealUnit()
-      return unit and ns.PersonKeys(unit), "by unit, as the name was an enemy's"
-    end
+    -- The rest differs: likely a realm on one side and a surname on the other.
+    if sameFirst then return ns.PersonKeys(sameFirst), "by first name" end
     -- The game says whom you aimed at, yet may hide the names of units: then
     -- it is most likely the one you would heal now. Their keys are kept too.
-    local keys, unit = { "name:" .. short }, ns.HealUnit()
+    local keys, unit = { "name:" .. first }, ns.HealUnit()
     -- Not with the mouse on someone else: a click or a macro may have aimed there.
     if not unit or ns.PersonName(unit)
         or (ns.Answer(UnitExists, "mouseover") and not ns.Answer(UnitIsUnit, "mouseover", unit)) then
-      return keys, "by name, no unit"
+      -- Its shape only, for /dr health: "xxxx xxxxxxx".
+      return keys, ("by name, no unit (its shape: %s)"):format((name:gsub("[^%s%-]", "x")))
     end
     for _, key in ipairs(ns.PersonKeys(unit)) do keys[#keys + 1] = key end
     return keys, "by name and unit, whose name is hidden"

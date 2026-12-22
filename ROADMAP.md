@@ -10,7 +10,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | --- | --- | --- | --- |
 | 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
 | 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
-| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | still glowed in the second solo test; needs another check |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | cause found in the second solo test (surnames); needs another check |
 | 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
 | 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
@@ -60,7 +60,7 @@ A page in the game's Options window (AddOns) for what was only slash commands, w
 
 ### 9. Light a heal over time again before yours ends
 
-Asked for after the first in-game test: recasting a few seconds early is normal, and the glow should still show the right rank then. `/dr refresh` (20% at first) is a share of each heal's own duration, plus its cast time. Tested in game: the game refuses a lower rank of Rejuvenation over your own higher one ("A more powerful spell is already active"), so in this window only the ticking rank and higher ones light (`fix/hot-in-combat`). To check in game: whether the same goes for Regrowth, whose lower ranks still light while a higher one ticks.
+Asked for after the first in-game test: recasting a few seconds early is normal, and the glow should still show the right rank then. `/dr refresh` (20% at first) is a share of each heal's own duration, plus its cast time. Tested in game: the game refuses a lower rank of Rejuvenation over your own higher one ("A more powerful spell is already active"), so in this window only the ticking rank and higher ones light (`fix/hot-in-combat`). Regrowth's lower ranks can be cast over a higher one: the direct heal lands and the higher heal over time stays, so they keep lighting.
 
 ### 10. Your talents, from your tooltips
 
