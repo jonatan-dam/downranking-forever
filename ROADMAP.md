@@ -10,7 +10,7 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 | --- | --- | --- | --- |
 | 1 | Spell data for the installed game build | `data/build-71542` | needs in-game check |
 | 2 | Group heals in the glow | `fix/glow-group-heals` | needs in-game check |
-| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | cause found in the second solo test (surnames); needs another check |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | confirmed in game on yourself (the cause was surnames); a party member is untested |
 | 4 | A minimum before glowing | `feature/glow-minimum` | needs in-game check |
 | 5 | Skip ranks you cannot cast | `feature/glow-castable` | needs in-game check |
 | 6 | Mouseover healing | `feature/mouseover` | needs in-game check |
