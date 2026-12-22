@@ -503,7 +503,7 @@ local function RememberedHot(spell, keys)
   for _, key in ipairs(keys) do
     local entry = Entry(spell, key, guid)
     if entry and entry.ends - Window(entry.duration, entry.cast) > Now() then return true, false, entry.ends, entry.index end
-    if entry and entry.ends > Now() then ending, ends, index = true, entry.ends, entry.index end
+    if entry and entry.ends > Now() and entry.ends > (ends or 0) then ending, ends, index = true, entry.ends, entry.index end
   end
   return ending, ending, ends, index
 end
@@ -688,28 +688,33 @@ local function CastPerson(name)
   if ns.Readable(name) and type(name) == "string" and name ~= "" then
     local first, second = ns.NameParts(name)
     first = first or name
-    local sameFirst
+    local partly, sameFirst
     for _, unit in ipairs(CAST_UNITS) do
       local unitFirst, unitSecond = ns.PersonName(unit)
       -- Never an enemy: a heal does not land there.
       if unitFirst == first and (unit == "player" or ns.Answer(UnitCanAssist, "player", unit) ~= false) then
-        if not second or not unitSecond or second == unitSecond then return ns.PersonKeys(unit), "by name" end
-        sameFirst = sameFirst or unit
+        if second == unitSecond then return ns.PersonKeys(unit), "by name" end
+        if not second or not unitSecond then partly = partly or unit else sameFirst = sameFirst or unit end
       end
     end
-    -- The rest differs: likely a realm on one side and a surname on the other.
-    if sameFirst then return ns.PersonKeys(sameFirst), "by first name" end
-    -- The game says whom you aimed at, yet may hide the names of units: then
-    -- it is most likely the one you would heal now. Their keys are kept too.
+    if partly then return ns.PersonKeys(partly), "by name" end
+    -- The rest differs: a realm on one side and a surname on the other. Not
+    -- when the name has a surname too: that is someone else.
+    if sameFirst and not name:find(" ", 1, true) then return ns.PersonKeys(sameFirst), "by first name" end
+    -- No unit has it. The game may hide the names of units: then it is most
+    -- likely the one you would heal now. So it is, whatever the name, when that
+    -- is you and you have no party. Their keys are kept too.
     local keys, unit = { "name:" .. first }, ns.HealUnit()
-    -- Not with the mouse on someone else: a click or a macro may have aimed there.
-    if not unit or ns.PersonName(unit)
-        or (ns.Answer(UnitExists, "mouseover") and not ns.Answer(UnitIsUnit, "mouseover", unit)) then
-      -- Its shape only, for /dr health: "xxxx xxxxxxx".
-      return keys, ("by name, no unit (its shape: %s)"):format((name:gsub("[^%s%-]", "x")))
+    local shape = name:gsub("[^%s%-]", "x") -- all /dr health tells of it: "xxxx xxxxxxx"
+    local alone = unit == "player" and not ns.Answer(UnitExists, "party1")
+    -- Not with the mouse on a friend: a click or a macro may have aimed there.
+    local over = unit and ns.Answer(UnitExists, "mouseover") and not ns.Answer(UnitIsUnit, "mouseover", unit)
+      and ns.Answer(UnitCanAssist, "player", "mouseover") ~= false
+    if not unit or over or (ns.PersonName(unit) and not alone) then
+      return keys, ("by name, no unit (its shape: %s)"):format(shape)
     end
     for _, key in ipairs(ns.PersonKeys(unit)) do keys[#keys + 1] = key end
-    return keys, "by name and unit, whose name is hidden"
+    return keys, ("by unit, as no unit has the name (its shape: %s)"):format(shape)
   end
   local unit = ns.HealUnit()
   return unit and ns.PersonKeys(unit), "by unit"

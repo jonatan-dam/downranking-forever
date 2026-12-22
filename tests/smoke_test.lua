@@ -1882,7 +1882,34 @@ do
       check(table.concat(ns.Glow.BarLines(), "\n"):find("by name; .* remembered by player;"
         .. " your casts seen since login: %d+ sent, %d+ landed; the one you would heal is known by player"),
         "and /dr health says so, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+      -- A name in a shape never seen: alone and with no friend targeted, it is you.
+      ns.Glow.ForgetHotsForTest()
+      local realExists = UnitExists
+      UnitExists = function(unit) return unit == "target" end
+      cast("Sir Me", "odd")()
+      check(litButtons() == "", "an odd name while alone: you, got " .. litButtons())
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("as no unit has the name (its shape: xxx xx)", 1, true), "and its shape is told")
+      ns.Glow.ForgetHotsForTest()
+      UnitExists = function(unit) return unit == "target" or unit == "party1" end
+      cast("Sir Me", "party")()
+      check(litButtons() == "1", "in a party it may be anyone, got " .. litButtons())
+      UnitExists = realExists
+      -- A pet of your first name only is targeted: your full name fits you better.
+      world.friendly, surnames.Me, names.player = nil, nil, "Anna"
+      UnitName = function(unit) return names[unit], unit == "player" and "Jones" or nil end
+      fresh()
+      cast("Anna Jones", "pet")()
+      check(litButtons() == "1", "cast on yourself, not on the pet Anna, got " .. litButtons())
+      UnitName = function(unit) return names[unit], surnames[names[unit]] end
+      names.player = "Me"
+      -- The game's own separator, whatever it is.
+      Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "_" } }
+      local one, two = ns.NameParts("Anna_Smith-Realm")
+      check(one == "Anna" and two == "Smith", "the game's separator splits a name, got " .. tostring(one) .. ", " .. tostring(two))
+      Constants = nil
       surnames.Me, surnames.Anna = nil, nil
+      target("Me")
+      world.friendly = false
       ns.Glow.ForgetHotsForTest()
       issecretvalue = function(value) return value == "Me" end
       cast("Me-Realm", "x")()
