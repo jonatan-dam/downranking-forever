@@ -2,7 +2,7 @@
 
 A World of Warcraft: Forever addon that shows which rank of each heal and nuke is best for your mana and which is best per second (DPS or HPS), at your level and with your gear. It accounts for Forever's penalty on old ranks.
 
-For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the spell data from the game client itself (build 1.60.1.70959) and the penalty rule from the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro.
+For your own ranks it reads the numbers from the game itself: each rank's amount from its tooltip text, and its mana cost and cast time from the game. Those already include your spell power, Forever's penalty, your talents and your haste, and they follow every patch. For planning at another level or spell power it uses the spell data from the game client itself (build 1.60.1.71542) and the penalty rule from the [downranking guide](https://foreverchanges.pro/downranking) on foreverchanges.pro.
 
 ## What it does
 
@@ -22,16 +22,22 @@ The game does not let an addon choose what you cast: casting must come from your
   - It updates live, also in combat. If the game stops saying what a button holds during a fight, the glow goes by what it read there before the fight.
   - Forever hides current health from addons, even out of combat. There the addon works out, for each rank on your bars, the health range in which it is the one to cast. It hands the game one curve per button, and the game sets the glow's brightness from the hidden health. The addon never sees the number. That needs the unit's maximum health, which the game shows only for you.
   - For a party member the game hides the maximum health too. There each button gets two hidden status bars that the game fills from the missing health, and the glow shows only when the fills say it is that rank's turn. Again the addon never sees the number.
+  - A rank waits until at least half of it would land. Until then the next smaller rank stays lit, and below half of your smallest rank nothing glows. `/dr minimum 0` to `100` sets that share: 0 glows at any missing health, 100 only when all of the heal would land.
+  - The damage someone is about to take counts as missing health too. The addon looks at the hits they took in the last seconds, the newest counting most, and how many more will land while you cast. So a wounded tank under attack gets a bigger rank than someone with the same wound and no attacker. It only adds damage, never heals, and at full health nothing glows. It counts only while the person is in a fight, so a fall or the end of a fight lights nothing bigger. It works for you, your target and your party, not yet for group heals. Forever hides how hard each hit was in combat, so the game does the adding up itself. `/dr forecast off` turns it off.
+  - Ranks you lack the mana for, or that are on cooldown, do not glow. The choice is then among the ranks you can cast. If the game hides this in combat, every rank counts as castable.
   - Each heal on your bars gets its own glow, so a Rejuvenation and a Healing Touch rank may pulse at once. Regrowth counts only its direct heal, as in the tooltip. Channelled heals such as Tranquility do not glow.
-  - While your own Rejuvenation or Renew (any rank) ticks on the one you would heal, its ranks do not pulse until it ends, so you do not cast it over itself. Someone else's does not count, and Regrowth still pulses. This works out of combat. In combat Forever hides the aura from addons; the addon then tries to go by your own casts, but in game it does not work yet, so in combat those ranks may still pulse while yours ticks. `/dr health` says what the glow could see ("remembered" when it went by your cast).
+  - Group heals (Wild Growth, Prayer of Healing, Chain Heal) go by your group, not by one person. One glows when at least three of you and your party are each hurt enough for it: the same share (half at first) must land on each. With several ranks on your bars, the biggest that does so glows. In a raid that is your own group. People who are dead or out of range do not count, and alone they never glow. `/dr group 2` to `5` changes how many must be hurt. While your own Wild Growth runs, it does not glow again until its last 20% (`/dr refresh`, below).
+  - While your own Rejuvenation or Renew (any rank) ticks on the one you would heal, its ranks do not pulse until it is about to end, so you do not cast it over itself. They pulse again in its last 20% (Wild Growth too), so you can recast it on time with the right rank. That is the last 2.4 seconds of a 12-second Rejuvenation and 3 of a 15-second Renew. A heal that talents make longer counts with the game's duration: 3 seconds of a druid's 15-second Rejuvenation. A heal with a cast time, such as Wild Growth, lights that much sooner, so the new one lands as the old one ends. Only the rank that is ticking and higher ones pulse then: the game refuses a lower rank over a higher one ("A more powerful spell is already active"). `/dr refresh 0` to `100` sets the percentage. Someone else's does not count, and Regrowth still pulses. In combat Forever hides the aura from addons; the addon then goes by your own casts, remembered for each person by name. One that is dispelled early stays remembered until its time is up. `/dr health` says what the glow could see ("remembered" when it went by your cast) and how it saw your last cast.
   - While you are shapeshifted (a druid form; Ghost Wolf and Shadowform should count too, but are not tested yet), where heals cannot be cast, the glow hides. To show it there too, tick **Glow while shapeshifted** in the helper dropdown, or type `/dr forms on`.
   - The heal goes to your friendly target, or to you when you have none or have an enemy targeted.
+  - With `/dr mouseover on` it goes to the friend under your mouse first, if there is one. Turn it on if you heal with `[@mouseover]` macros, such as this addon's. When the game's own mouseover casting is on, the glow follows your mouse without it.
   - In Forever any friendly target works, as long as the game shows its maximum health.
   - On clients that show health directly, only you and your group do, because other players' health is only a percentage there.
 - **Modifier macros.** `/dr macro healing wave`, or **Make macro** in the window, makes a character macro called `DR Healing Wave` and puts it on your cursor for an action bar. Long names shorten to initials, such as `DR LHW`.
   - No modifier casts the best rank for mana.
   - Shift casts the best rank per second.
   - Ctrl casts the smallest rank worth a slot, for topping up. On a damage spell it casts rank 1, for its effect. It is Ctrl rather than Alt because Alt is the game's self-cast key.
+  - With `/dr mouseover on`, each of these heals the living friend under your mouse first, and otherwise whoever it would have. Do not add `[@mouseover]` to the macro yourself: the addon would overwrite it.
 
   Clicking the macro works with any modifier. If you bind it to a key, avoid number keys you also use with Shift or Ctrl: by default Shift+1 to 6 switch action bar pages and Ctrl+1 to 0 press pet buttons, and the game uses those bindings before the macro sees the modifier. Either bind the macro to another key, or clear those bindings in Key Bindings.
 
@@ -53,12 +59,17 @@ so that you have `...\AddOns\DownrankForever\DownrankForever.toc`, then restart 
 
 From source: the repository root is the addon folder. Clone or link it as `AddOns\DownrankForever` (the folder must be named `DownrankForever`); `tools/` and `tests/` are left out of releases.
 
+## Settings
+
+The addon's options are in the game's Options window, under AddOns. `/dr options` opens them out of combat, and so does the **Settings** button in the `/dr` window. Each one is also a command.
+
 ## Commands
 
 | Command | Does |
 | --- | --- |
 | `/dr` | open or close the rank table |
 | `/dr <spell>` | open the table on a spell, e.g. `/dr healing wave` |
+| `/dr options` | open the settings page |
 | `/dr help` | list the commands and your settings |
 | `/dr check` | list fading ranks on your action bars |
 | `/dr tooltip` / `/dr tooltip on` / `off` | toggle the tooltip block, or turn it on or off |
@@ -68,7 +79,12 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 | `/dr numbers game` / `/dr numbers data` | read amounts, mana and cast times from the game (default), or estimate them from the data |
 | `/dr helper` | show the helpers' status: buttons found, ranks lit, macros kept |
 | `/dr helper glow` / `macro` / `both` / `off` | choose the one-button helpers |
+| `/dr forecast` / `/dr forecast on` / `off` | the glow counts the damage someone is about to take (on at first) |
+| `/dr mouseover` / `/dr mouseover on` / `off` | the glow follows the friend under your mouse, and the macros heal them first (off at first) |
 | `/dr forms` / `/dr forms on` / `off` | toggle whether the glow shows while you are shapeshifted (off at first) |
+| `/dr refresh <0-100>` | in what last part of your heal over time its ranks glow again, in percent of its duration (20 at first) |
+| `/dr minimum <0-100>` | how much of a heal must land before its rank glows, in percent (50 at first) |
+| `/dr group <2-5>` | how many of your group must be hurt before a group heal glows (3 at first) |
 | `/dr macro <spell>` | make a modifier macro for that spell and keep it up to date |
 | `/dr macro list` / `/dr macro remove <spell>` | list the macros kept up to date, or delete one |
 | `/dr health` | show which health values the game lets addons read right now; the last 10 checks are saved for the developers |
@@ -78,7 +94,9 @@ From source: the repository root is the addon folder. Clone or link it as `AddOn
 
 ## How it calculates
 
-**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game when it gives them. The tooltip says when its advice leans on such an estimate.
+**Your ranks, now.** Each rank's tooltip text gives what it heals or deals for you right now, and the game gives its mana cost and cast time. The addon takes the "X to Y" range (its middle) or the total of a heal over time from the text; for a channeled spell the text may give one tick ("87 every 2 sec") or the total ("over 3 sec"), and both are tried. It finds them as the numbers closest to its own estimate, so it does not depend on the wording and skips durations and ranges in yards. A heal or damage over time that talents make up to three times bigger and longer than the data is still read, and so is its longer duration. Per mana and per second follow from those numbers. If a rank's tooltip text cannot be read yet, its amount is estimated from the data and marked with `*`. The estimate is scaled to match the ranks the game did describe, so your talents still count, and its mana cost and cast time still come from the game when it gives them. The tooltip says when its advice leans on such an estimate.
+
+**Your talents.** Talents multiply every rank of a spell alike, so each spell has one factor between the game's numbers and the data's estimate, per effect: a druid's Rejuvenation 1.74, its Regrowth 1.1 for the direct heal and 1.56 for the heal over time. The addon finds it as the ratio most of a spell's ranks share in their texts (durations and distances do not grow with the rank, so they never line up), then reads each rank around the estimate times that factor. So talents of any size are read, in any language, without a list of talents, as long as the amount is the number in the text that grows with the rank. Where two numbers grow alike (Hellfire's damage to you and to enemies), the one nearer the data's estimate is taken, as before. Planning at another level or spell power keeps the factor; the table then says "estimated with your talents". Other classes use the data alone.
 
 **Planning.** For another level or spell power, and for other classes, the addon estimates each rank from the data. For a rank learned at level `T`, at your level `L`:
 
@@ -121,8 +139,11 @@ Live.lua                     reads amounts, mana and cast times from the game
 Core.lua                     settings, spellbook, spell power, bar check, commands
 Tooltip.lua                  the tooltip block
 UI.lua                       the /dr window
+Gates.lua                    glows the game shows itself from health it hides
+Forecast.lua                 how much damage someone will take while your heal is on its way
 Glow.lua                     lights up the action button holding the rank to cast
 Macros.lua                   modifier macros kept up to date (DR <spell>)
+Settings.lua                 the page in the game's Options window
 Probe.lua                    /dr probe
 tools/spells.json            which spell IDs make up each spell, by class (maintained by hand)
 tools/extract-db2.js         reads the client's spell tables into tools/forever.json
@@ -155,7 +176,7 @@ All numbers in `Data.lua` come from the WoW Forever client's own spell tables (D
 To refresh the data after a game update, use the new build number (shown on the login screen and on wago.tools):
 
 ```
-node tools/extract-db2.js 1.60.1.70959 tools/db2 tools/forever.json
+node tools/extract-db2.js 1.60.1.71542 tools/db2 tools/forever.json
 node tools/gen-lua.js tools/forever.json Data.lua
 ```
 

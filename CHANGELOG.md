@@ -2,6 +2,23 @@
 
 The newest version comes first. The packager uploads this file as the release notes on CurseForge.
 
+## 1.1.0
+
+- **Spell data** from the current game build (1.60.1.71542). Power Word: Shield absorbs more at every rank up to 9 (30% at ranks 1 to 6), Drain Life deals more at ranks 1 to 5, and Riptide's heal over time gets twice as much from your spell power.
+- **Group heals in the glow**: Wild Growth, Prayer of Healing and Chain Heal no longer glow for one person's missing health. They glow when at least three of your group are each hurt enough for it. `/dr group 2` to `5` changes how many.
+- **Rejuvenation and Renew while yours is ticking**: the glow now remembers who you cast them on, by name (surnames included), instead of "your target". So it still knows after you target someone else and come back, and when you change target before the cast lands. This stops them glowing again in combat, where Forever hides the aura.
+- **Recast on time**: while your own Rejuvenation, Renew or Wild Growth runs, its ranks now glow again in its last 20%, so you can recast it on time with the right rank. That is the last 2.4 seconds of a 12-second Rejuvenation and 3 of a 15-second Renew. A heal with a cast time, such as Wild Growth, lights that much sooner, so the new one lands as the old one ends. Ranks below the one ticking stay dark, since the game refuses them. `/dr refresh 0` to `100` sets the percentage.
+- **A minimum before glowing**: a rank now waits until at least half of it would land, so a scratch no longer lights the smallest rank, and a slightly bigger wound no longer jumps to a rank that mostly overheals. `/dr minimum 0` to `100` sets the percentage; 0 is how it was.
+- **Ranks you cannot cast** no longer glow: without the mana for a rank, the biggest one you can afford is considered instead, and a heal on cooldown waits until it is ready.
+- **Mouseover healing**: `/dr mouseover on` makes the glow follow the friend under your mouse, and the DR macros heal them first, falling back to your target or yourself. The glow also follows the game's own mouseover casting when that is on.
+- **Damage forecast**: the glow now counts the damage someone is about to take while you cast, judged by the hits they took in the last seconds, with the newest counting most. Someone being beaten on gets a bigger rank than someone with the same wound and no attacker. `/dr forecast off` goes back to the missing health alone.
+- **Your talents, for every spell**: the addon now learns how much your talents raise each spell from the tooltips of its ranks, and reads every rank around that. Talents of any size are read, and planning at another level or spell power keeps them ("estimated with your talents").
+- **Talented heals over time**: heals and damage over time, such as a druid's Rejuvenation and Regrowth, are now read from their tooltips when talents make them much bigger and longer than the data. Before, the addon fell back on its untalented estimate, which rated a talented Rejuvenation at little more than half and lit ranks bigger than needed. Your Rejuvenation is now also remembered for as long as the game says it lasts (15 seconds with talents, not 12).
+- **Damage forecast only in a fight**: hits count only while the person is in combat, so a fall or the last hits of a fight no longer light a bigger rank afterwards.
+- **Settings page**: the addon's options are now in the game's Options window, under AddOns. `/dr options` or the **Settings** button in the `/dr` window opens it. The slash commands still work.
+- After updating, restart the game fully: a `/reload` does not load the addon's new files.
+- **Not tried in game yet**: this version was tested solo on a druid. Healing in a party (group heals, and Rejuvenation or Renew remembered on party members), mouseover healing, staying dark without the mana for a rank, and other classes' talents have only been tested outside the game. If one misbehaves, type `/dr health` while it does, and report what it says.
+
 ## 1.0.1
 
 - **Glow on bars** now lights when you target a party member, not only for heals on yourself. Forever hides a party member's maximum health from addons as well as their current health, so the glow had nothing to go on. Now the game compares the hidden missing health with each rank itself.

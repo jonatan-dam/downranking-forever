@@ -76,10 +76,11 @@ local function AddAdvice(tooltip, rank)
 
   -- Heal what is missing, no more.
   -- The unit is your friendly target, or yourself without one (heals then go to you).
-  if ns.db.missing and spell.kind == "heal" and best then
+  -- Not for a group heal: one person's missing health says little about it.
+  if ns.db.missing and spell.kind == "heal" and not spell.group and best then
     local unit, missing = ns.HealTarget()
     if unit then
-      local who = unit == "player" and "You are missing" or "Target missing"
+      local who = unit == "player" and "You are missing" or unit == "target" and "Target missing" or "Mouseover missing"
       local pick = ns.CheapestCovering(analysis, missing)
       if pick then
         tooltip:AddLine(("%s %d: %s covers it%s for %d mana"):format(

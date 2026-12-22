@@ -5,6 +5,7 @@
 --   Ctrl         heals: the smallest rank worth a slot, for topping up;
 --                damage: rank 1, for its effect (a rank 1 Frostbolt still slows)
 -- Ctrl rather than Alt, because Alt is the game's self-cast key.
+-- With /dr mouseover on, a heal goes to the friend under your mouse first.
 -- The addon rewrites the macros when your ranks, level, talents or gear
 -- change, and only names ranks you have trained. The game allows that only
 -- out of combat, and the addon also waits while the macro window is open, so
@@ -112,19 +113,37 @@ local function CastText(spell, res)
   return ("%s(%s)"):format(ns.GetSpellName(spell), ns.RankLabel(res.rank))
 end
 
+-- The macro's text. With mouseover healing on, each clause of a heal first
+-- tries the living friend under your mouse, then casts as it would without.
+-- Text over the game's limit drops the Ctrl clause, then Shift's, then the
+-- mouseover.
 function Macros.Body(spell, analysis)
   local plain, shift, ctrl = Macros.Choices(spell, analysis)
   if not plain then return nil end
-  local clauses = {}
-  if shift and shift ~= plain then
-    clauses[#clauses + 1] = "[mod:shift] " .. CastText(spell, shift)
+  if shift == plain then shift = nil end
+  if ctrl == plain or ctrl == shift then ctrl = nil end
+  local over = ns.db.mouseover and spell.kind ~= "damage"
+
+  local function build(withShift, withCtrl, withOver)
+    local clauses = {}
+    local function add(modifier, res)
+      local conditions = modifier and ("[" .. modifier .. "] ") or ""
+      if withOver then
+        conditions = modifier and ("[%s,@mouseover,help,nodead][%s] "):format(modifier, modifier)
+          or "[@mouseover,help,nodead][] "
+      end
+      clauses[#clauses + 1] = conditions .. CastText(spell, res)
+    end
+    if withShift then add("mod:shift", shift) end
+    if withCtrl then add("mod:ctrl", ctrl) end
+    add(nil, plain)
+    return "#showtooltip\n/cast " .. table.concat(clauses, "; ")
   end
-  if ctrl and ctrl ~= plain and ctrl ~= shift then
-    clauses[#clauses + 1] = "[mod:ctrl] " .. CastText(spell, ctrl)
-  end
-  clauses[#clauses + 1] = CastText(spell, plain)
-  local body = "#showtooltip\n/cast " .. table.concat(clauses, "; ")
-  if #body > MAX_BODY then body = "#showtooltip\n/cast " .. CastText(spell, plain) end
+
+  local body = build(shift, ctrl, over)
+  if #body > MAX_BODY then body = build(shift, nil, over) end
+  if #body > MAX_BODY then body = build(nil, nil, over) end
+  if #body > MAX_BODY then body = build(nil, nil, nil) end
   return body
 end
 

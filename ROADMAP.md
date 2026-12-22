@@ -8,46 +8,63 @@ Status: **planned**, **in progress**, **needs in-game check** (built and tested 
 
 | # | Item | Branch | Status |
 | --- | --- | --- | --- |
-| 1 | Spell data for the installed game build | `data/build-71542` | planned |
-| 2 | Group heals in the glow | `fix/glow-group-heals` | planned |
-| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat` | planned |
-| 4 | A minimum before glowing | `feature/glow-minimum` | planned |
-| 5 | Skip ranks you cannot cast | `feature/glow-castable` | planned |
-| 6 | Mouseover healing | `feature/mouseover` | planned |
-| 7 | Predict incoming damage | `feature/damage-forecast` | planned |
-| 8 | A settings page | `feature/settings-page` | planned |
+| 1 | Spell data for the installed game build | `data/build-71542` | done |
+| 2 | Group heals in the glow | `fix/glow-group-heals` | done; untested in a party |
+| 3 | Heals over time still glow in combat while yours ticks | `fix/glow-hot-combat`, `fix/hot-in-combat` | done (the cause was surnames); untested on a party member |
+| 4 | A minimum before glowing | `feature/glow-minimum` | done |
+| 5 | Skip ranks you cannot cast | `feature/glow-castable` | done; untested in game with low mana |
+| 6 | Mouseover healing | `feature/mouseover` | done; untested in game |
+| 7 | Predict incoming damage | `feature/damage-forecast` | stage 1 done; untested on a party member. Stages 2 and 3 planned |
+| 8 | A settings page | `feature/settings-page` | done |
+| 9 | Light a heal over time again before yours ends | `feature/hot-refresh` | done |
+| 10 | Your talents, from your tooltips | `fix/solo-test-findings`, `feature/talent-factor` | done; other classes than druid untested |
+
+All of it was merged together for 1.1.0, after solo tests on a level 56 druid.
 
 ### 1. Spell data for the installed game build
 
-`Data.lua` comes from build 1.60.1.70959; the installed game is 1.60.1.71542. Refresh it, and note which ranks changed. The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
+`Data.lua` came from build 1.60.1.70959; the installed game is 1.60.1.71542. Refreshed: 17 of 424 ranks changed (Power Word: Shield 1 to 9, Drain Life 1 to 5, Riptide 1 to 3). The branch `data/aoe-spells` changes the same generated files: whichever is merged second regenerates them.
 
 ### 2. Group heals in the glow
 
-Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing health, as if they were single-target heals. Leave them out of that choice, or judge them by how many in the group are hurt, if the game allows it.
+Wild Growth, Prayer of Healing and Chain Heal glow for one person's missing health, as if they were single-target heals. Now they glow when enough of your group are each missing what the heal does for them (`/dr group`). The game decides from the hidden health, through gates (`Gates.lua`).
 
 ### 3. Heals over time still glow in combat while yours ticks
 
-Forever hides the aura in combat. The addon remembers your casts instead, but in game that did not work. Find out why and fix it. What is remembered is also lost when you change target and come back.
+Forever hides the aura in combat. The addon remembers your casts instead, but in game that did not work. Casts were remembered on "target", so every target change lost them; they are now remembered on the person, from the name the game gives when the cast is sent. If one still glows while yours ticks, run `/dr health` in that fight: its "last heal over time cast" line says what the game showed.
 
 ### 4. A minimum before glowing
 
-The smallest rank pulses at 1 missing health. Glow only when enough of the heal would land, with a setting for how much.
+The smallest rank pulsed at 1 missing health. Now every rank waits until a share of it would land (`/dr minimum`, half at first), and until then the rank below it stays lit.
 
 ### 5. Skip ranks you cannot cast
 
-Do not light a rank you lack the mana for, or one that is on cooldown.
+Ranks you lack the mana for, or that are on cooldown, do not glow. To check in game: whether the game still says so in combat (the "not castable" part of `/dr health`). If it hides it, every rank counts as castable.
 
 ### 6. Mouseover healing
 
-The glow and the macros only know your target and yourself. Follow a friendly unit under the mouse in the glow, and offer `[@mouseover]` in the macros. Today the addon overwrites one added by hand.
+`/dr mouseover on`: the glow follows the friend under the mouse, and the macros get `[@mouseover,help,nodead]`. The glow also follows the game's own mouseover casting. To check in game: whether the gates accept the `mouseover` unit (`/dr health` with the mouse over a party member's frame).
 
 ### 7. Predict incoming damage
 
-Estimate how fast the unit is losing health now, project it over the heal's cast time, and choose the rank that covers the missing health plus that. Forever hides health from addons, so first find out which damage numbers are readable. May be built in stages.
+Choose the rank that covers the missing health plus the damage that will land while the heal is on its way. `Forecast.lua` has the formula.
+
+- **Stage 1, built:** the damage per second from the last 8 hits, the newest counting most (4 seconds of memory), times the longest cast of the spell's ranks. Forever hides each hit's amount in combat and blocks the combat log, so the addon never knows the rate: it weighs the hits by age, and the game adds them up as the lengths of status bars. To check in game: whether `UNIT_COMBAT` reaches you, your target and your party, and whether its hidden amounts are accepted by the bars (`/dr health` in a fight, the "damage to come" part). Under attack it replaces the curves, which are known to work, so if the glow stops while you are being hit but works with `/dr forecast off`, the forecast must be off by default until that is solved.
+- **Stage 2:** choose between spells, not only between ranks: light the faster heal when someone would not live until the slow one lands. The gates could compare the hidden health with the damage to come.
+- **Stage 3:** count heals already on their way (`UnitGetIncomingHeals`, hidden in combat but accepted by bars), so two healers do not both cover the same wound. Bring group heals into the forecast.
+- **Tuning:** the memory, and how far a heal over time looks ahead (6 seconds), are guesses until played with.
 
 ### 8. A settings page
 
-A page in the game's Settings window for what is now only slash commands, including the new settings above.
+A page in the game's Options window (AddOns) for what was only slash commands, with the new settings above. To check in game: the sliders, the dropdown and the section titles, which no installed Forever addon uses. `/dr options` names any the client refused.
+
+### 9. Light a heal over time again before yours ends
+
+Asked for after the first in-game test: recasting a few seconds early is normal, and the glow should still show the right rank then. `/dr refresh` (20% at first) is a share of each heal's own duration, plus its cast time. Tested in game: the game refuses a lower rank of Rejuvenation over your own higher one ("A more powerful spell is already active"), so in this window only the ticking rank and higher ones light (`fix/hot-in-combat`). Regrowth's lower ranks can be cast over a higher one: the direct heal lands and the higher heal over time stays, so they keep lighting.
+
+### 10. Your talents, from your tooltips
+
+Found in the solo test: a level 56 druid's talents make Rejuvenation 1.74 times the data and 15 seconds long, too far from the data for the tooltip reader, so the addon fell back on untalented numbers and lit bigger ranks. Now each spell gets the factor its ranks' texts share (game number over data estimate, per effect), and every rank is read around the estimate times that factor. Planning views at another level or spell power keep the factor. The duration is read from the text too. To check in game: `/dr` shows "game numbers" for Rejuvenation and Regrowth with amounts as in their tooltips; at another level it says "estimated with your talents". Other classes are untested: a `/dr probe` from a talented priest, shaman or paladin would show it.
 
 ## Waiting
 

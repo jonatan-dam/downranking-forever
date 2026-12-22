@@ -9,8 +9,15 @@ local DEFAULTS = {
   rankMode = "known", -- "known": ranks in your spellbook, "level": every rank up to your level
   gameNumbers = true, -- read amounts, mana and cast times from the game when possible
   helper = "glow",    -- one-button helpers: "glow", "macro", "both" or "off"
+  glowMinimum = 50,   -- percent of a heal that must land before its rank glows
+  hotRefreshPercent = 20, -- the last part of your heal over time in which its ranks glow again
+  glowGroup = 3,      -- how many of your group must be hurt before a group heal glows
+  forecast = true,    -- count the damage someone is about to take as missing health
+  mouseover = false,  -- you heal whoever is under your mouse: the glow and the macros follow them
   glowInForms = false, -- glow while shapeshifted (Cat, Bear, Ghost Wolf, Shadowform...), where heals cannot be cast
 }
+
+ns.DEFAULTS = DEFAULTS
 
 -- The helpers that pick a rank for you, in the order the window lists them.
 ns.HELPER_MODES = {
@@ -29,7 +36,7 @@ end
 -- The helpers' files load only after a full client restart: a /reload after
 -- an update can leave them missing.
 function ns.HelpersLoaded()
-  return ns.Glow ~= nil and ns.Macros ~= nil
+  return ns.Gates ~= nil and ns.Forecast ~= nil and ns.Glow ~= nil and ns.Macros ~= nil
 end
 
 -- Brings the glow and the macros up to date after a change in settings.
@@ -43,6 +50,54 @@ function ns.SetGlowInForms(on)
   ns.db.glowInForms = on and true or false
   if ns.Glow then ns.Glow.Request() end
   ns.RequestRefresh()
+end
+
+-- Whether the glow counts the damage to come.
+function ns.SetForecast(on)
+  ns.db.forecast = on and true or false
+  if ns.Glow then ns.Glow.Request() end
+end
+
+-- Whether you heal whoever is under your mouse.
+function ns.SetMouseover(on)
+  ns.db.mouseover = on and true or false
+  ns.RefreshHelpers()
+  ns.RequestRefresh()
+end
+
+-- The percent of a heal that must land before its rank glows: 0 glows at any
+-- missing health, 100 only when all of it would.
+function ns.SetGlowMinimum(percent)
+  ns.db.glowMinimum = math.max(0, math.min(100, ns.Round(percent)))
+  if ns.Glow then ns.Glow.Request() end
+end
+
+-- In what last part of your own heal over time its ranks glow again, in
+-- percent of its duration, so a recast can be timed with the right rank.
+function ns.SetHotRefresh(percent)
+  ns.db.hotRefreshPercent = math.max(0, math.min(100, ns.Round(percent)))
+  if ns.Glow then ns.Glow.RefreshChanged() end
+end
+
+-- How many of your group must be hurt before a group heal glows.
+ns.GROUP_MIN, ns.GROUP_MAX = 2, 5
+function ns.SetGlowGroup(count)
+  ns.db.glowGroup = math.max(ns.GROUP_MIN, math.min(ns.GROUP_MAX, ns.Round(count)))
+  if ns.Glow then ns.Glow.Request() end
+end
+
+-- Which ranks count: "known", from your spellbook, or "level", all up to yours.
+function ns.SetRankMode(mode)
+  ns.db.rankMode = mode
+  ns.RefreshHelpers()
+  ns.UI.Refresh()
+end
+
+-- Whether amounts come from the game, or from the addon's data.
+function ns.SetGameNumbers(on)
+  ns.db.gameNumbers = on and true or false
+  ns.RefreshHelpers()
+  ns.UI.Refresh()
 end
 
 function ns.SetHelper(mode)
@@ -324,20 +379,77 @@ local function KnownNumber(value)
   if type(value) == "number" then return value end
 end
 
+-- A yes/no answer about a unit: true or false, or nil when the game hides it,
+-- refuses, or cannot tell.
+local function Answer(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, value = pcall(fn, ...)
+  if not ok or not ns.Readable(value) or value == nil then return nil end
+  return value ~= false and value ~= 0
+end
+
+ns.Answer = Answer
+
+-- Whether your heals go to the friendly unit under your mouse: you said so
+-- (/dr mouseover, which also writes it into the macros), or the game's own
+-- mouseover casting is on and its key, if it has one, is held.
+function ns.GameMouseover()
+  return Answer(C_CVar and C_CVar.GetCVarBool or GetCVarBool, "enableMouseoverCast") == true
+end
+function ns.MouseoverHeals()
+  if ns.db and ns.db.mouseover then return true end
+  if not ns.GameMouseover() then return false end
+  local ok, key = pcall(GetModifiedClick, "MOUSEOVERCAST")
+  return ok and ns.Readable(key) and (key == "NONE" or Answer(IsModifiedClick, "MOUSEOVERCAST") == true)
+end
+
+-- The friendly, living unit under your mouse: "player" or "target" when it is
+-- one of those (the game sends their health events), else "mouseover".
+local function MouseoverUnit()
+  if not ns.MouseoverHeals() or not Answer(UnitExists, "mouseover") or not Answer(UnitCanAssist, "player", "mouseover")
+      or Answer(UnitIsDeadOrGhost, "mouseover") then
+    return nil
+  end
+  if Answer(UnitIsUnit, "mouseover", "player") then return "player" end
+  if Answer(UnitIsUnit, "mouseover", "target") then return "target" end
+  return "mouseover"
+end
+
+-- The unit a heal lands on when the mouse has no say: your friendly target,
+-- else you, also with an enemy targeted. (The game's self-cast setting is not
+-- checked: in Forever it reads as off while heals still land on you.)
+local function TargetUnit()
+  if Answer(UnitExists, "target") and Answer(UnitCanAssist, "player", "target")
+      and not Answer(UnitIsUnit, "target", "player") then
+    return "target"
+  end
+  return "player"
+end
+
 -- The unit a heal lands on, and whether the game reports its health exactly
 -- (yourself and your group; older clients give others only a percentage).
 local function HealUnit()
-  if UnitExists("target") and UnitCanAssist("player", "target") then
-    if UnitIsUnit("target", "player") then return "player", true end
-    return "target", (UnitInParty("target") or UnitInRaid("target")) and true or false
-  end
-  -- Without a friendly target, or with an enemy targeted, a heal goes to you.
-  -- (The game's self-cast setting is not checked: in Forever it reads as off
-  -- while heals still land on you.)
-  return "player", true
+  local unit = MouseoverUnit() or TargetUnit()
+  return unit, unit == "player" or Answer(UnitInParty, unit) or Answer(UnitInRaid, unit) or false
 end
 
--- The unit your heal would land on ("player" or "target") and how much
+-- Whether your heals go to someone only because the mouse is on them. The
+-- game does not tell when it leaves, so the glow then has to keep asking.
+function ns.MouseDecides()
+  local ok, decides = pcall(function()
+    local over = MouseoverUnit()
+    return over ~= nil and over ~= TargetUnit()
+  end)
+  return ok and decides
+end
+
+-- The unit your heal would land on now, whatever its health, or nil.
+function ns.HealUnit()
+  local ok, unit = pcall(HealUnit)
+  return ok and unit or nil
+end
+
+-- The unit your heal would land on ("player", "target" or "mouseover") and how much
 -- health it is missing. Otherwise nil, nil and why: "unknown" (no unit
 -- whose health is exact), "hidden" (the game keeps it secret), "dead" or
 -- "full". When hidden, also the unit and, if the game shows it, its maximum
@@ -364,6 +476,79 @@ function ns.HealTarget()
   if reason == "hidden" then return nil, nil, "hidden", unit, maxKnown end
   if unit and missing and missing > 0 then return unit, missing end
   return nil, nil, reason or "full"
+end
+
+-- How much health a unit is missing, or nil when the game does not say.
+function ns.UnitMissing(unit)
+  local ok, missing = pcall(function()
+    local health, maxHealth = KnownNumber(UnitHealth(unit)), KnownNumber(UnitHealthMax(unit))
+    return health and maxHealth and maxHealth - health
+  end)
+  return ok and missing or nil
+end
+
+-- What tells a person apart, whatever unit they are now: a list of keys, any
+-- of which may match later. You are "player". Others go by GUID and by name;
+-- the game may show one now and hide it in a fight, so both are kept. With
+-- both hidden, only the unit itself is left, good until it changes. The name
+-- is the first name only, as not every call gives the rest: two people who
+-- share one are told apart by their GUIDs.
+function ns.PersonKeys(unit)
+  if unit == "player" or Answer(UnitIsUnit, unit, "player") then return { "player" } end
+  local keys = {}
+  local ok, guid = pcall(UnitGUID, unit)
+  if ok and ns.Readable(guid) and type(guid) == "string" then keys[#keys + 1] = "guid:" .. guid end
+  local name = ns.PersonName(unit)
+  if name then keys[#keys + 1] = "name:" .. name end
+  if #keys == 0 then keys[1] = unit end
+  return keys
+end
+
+-- Splits a name in two: the first name, and what follows it, if anything. In
+-- Forever that is the surname ("Papa Johnson", perhaps with a realm after
+-- it); elsewhere the realm ("Papa-Realm").
+function ns.NameParts(name)
+  local names = Constants and Constants.CharacterNameSeparatorConsts
+  local separator = type(names) == "table" and names.CHARACTERNAME_SURNAME_SEPARATOR
+  if type(separator) == "string" and separator ~= "" then
+    local at, to = name:find(separator, 1, true)
+    if at and at > 1 then name = name:sub(1, at - 1) .. " " .. name:sub(to + 1) end
+  end
+  local first, second = name:match("^([^%s%-]+)[%s%-]*([^%s%-]*)")
+  return first, second ~= "" and second or nil
+end
+
+-- A unit's first name, or nil when the game hides it; and its surname
+-- (Forever) or realm, if the game gives one. Forever's UnitName gives the
+-- first name and the surname as two values.
+function ns.PersonName(unit)
+  if type(UnitName) ~= "function" then return nil end
+  local ok, name, second = pcall(UnitName, unit)
+  if not ok or not ns.Readable(name) or type(name) ~= "string" or name == "" then return nil end
+  local first, rest = ns.NameParts(name)
+  if not rest and ns.Readable(second) and type(second) == "string" and second ~= "" then
+    rest = ns.NameParts(second)
+  end
+  return first, rest
+end
+
+-- The people a group heal can land on: you and your party, living and not
+-- known to be out of its range; and how many you are with those. In a raid the
+-- party units are your own group.
+local GROUP_UNITS = { "player", "party1", "party2", "party3", "party4" }
+function ns.GroupPeople(spell)
+  local people, members = {}, 0
+  local name = ns.GetSpellName(spell)
+  for _, unit in ipairs(GROUP_UNITS) do
+    if unit == "player" or Answer(UnitExists, unit) then
+      members = members + 1
+      if not Answer(UnitIsDeadOrGhost, unit)
+          and (unit == "player" or Answer(C_Spell and C_Spell.IsSpellInRange, name, unit) ~= false) then
+        people[#people + 1] = unit
+      end
+    end
+  end
+  return people, members
 end
 
 ---------------------------------------------------------------------------
@@ -401,7 +586,11 @@ function ns.HealthCheck()
       Describe(UnitInParty, "target"), Describe(UnitInRaid, "target")),
   }
   local units = { "player" }
-  if targetExists ~= "false" and targetExists ~= "nil" then units[2] = "target" end
+  if targetExists ~= "false" and targetExists ~= "nil" then units[#units + 1] = "target" end
+  local overExists = Describe(UnitExists, "mouseover")
+  lines[#lines + 1] = ("mouseover: exists %s, can assist %s, heals follow it %s"):format(overExists,
+    Describe(UnitCanAssist, "player", "mouseover"), Describe(ns.MouseoverHeals))
+  if overExists == "true" then units[#units + 1] = "mouseover" end
   for _, unit in ipairs(units) do
     local parts = {
       "health " .. Describe(UnitHealth, unit),
@@ -413,7 +602,27 @@ function ns.HealthCheck()
     if secrets and secrets.ShouldUnitHealthMaxBeSecret then
       parts[#parts + 1] = "max hidden by rule " .. Describe(secrets.ShouldUnitHealthMaxBeSecret, unit)
     end
+    -- Whether the game shows who they are, not who: names stay out of the record.
+    for _, what in ipairs({ "UnitName", "UnitGUID" }) do
+      local answer = Describe(_G[what], unit)
+      if answer:find("^error: ") or answer == "secret check failed" then
+        answer = "refused"
+      elseif answer ~= "secret" and answer ~= "missing" and answer ~= "nil" then
+        answer = "readable"
+      end
+      parts[#parts + 1] = (what == "UnitName" and "name " or "GUID ") .. answer
+    end
     lines[#lines + 1] = unit .. ": " .. table.concat(parts, ", ")
+  end
+  if secrets then
+    local parts = { "auras hidden by rule: all " .. Describe(secrets.ShouldAurasBeSecret) }
+    for _, spell in ipairs(ns.Spells[ns.playerClass or ""] or {}) do
+      local first = spell.ranks[1]
+      if spell.kind == "heal" and first.duration then
+        parts[#parts + 1] = spell.name .. " " .. Describe(secrets.ShouldSpellAuraBeSecret, first.id)
+      end
+    end
+    lines[#lines + 1] = table.concat(parts, ", ")
   end
   local unit, missing, reason = ns.HealTarget()
   lines[#lines + 1] = "the addon reads: "
@@ -592,6 +801,8 @@ local TOGGLES = {
   tooltip = { key = "tooltip", name = "tooltip" },
   missing = { key = "missing", name = "missing" },
   alerts = { key = "alerts", name = "alerts" },
+  forecast = { key = "forecast", name = "damage forecast", set = function(on) ns.SetForecast(on) end },
+  mouseover = { key = "mouseover", name = "mouseover healing", set = function(on) ns.SetMouseover(on) end },
   forms = { key = "glowInForms", name = "glow while shapeshifted", set = function(on) ns.SetGlowInForms(on) end },
 }
 
@@ -600,12 +811,22 @@ local function PrintHelp()
   local lines = {
     "/dr - open the rank table",
     "/dr <spell name> - open the table on that spell, e.g. /dr healing wave",
+    "/dr options - open the settings page",
     "/dr check - list fading ranks on your action bars",
     "/dr tooltip [on||off] - rank advice in spell tooltips (" .. OnOff(ns.db.tooltip) .. ")",
     "/dr missing [on||off] - suggest a rank for your target's missing health (" .. OnOff(ns.db.missing) .. ")",
     "/dr alerts [on||off] - fading-rank check on level up (" .. OnOff(ns.db.alerts) .. ")",
+    "/dr forecast [on||off] - the glow counts the damage someone is about to take, judged by their last hits ("
+      .. OnOff(ns.db.forecast) .. ")",
+    "/dr mouseover [on||off] - the glow follows the friend under your mouse, and the macros heal them ("
+      .. OnOff(ns.db.mouseover) .. ")",
     "/dr forms [on||off] - glow while in Cat, Bear and other forms, where heals cannot be cast ("
       .. OnOff(ns.db.glowInForms) .. ")",
+    "/dr refresh <0-100> - in what last part of your heal over time its ranks glow again, in percent (now "
+      .. ns.db.hotRefreshPercent .. ")",
+    "/dr minimum <0-100> - how much of a heal must land before its rank glows, in percent (now " .. ns.db.glowMinimum .. ")",
+    "/dr group <2-5> - how many of your group must be hurt before a group heal such as Prayer of Healing glows (now "
+      .. ns.db.glowGroup .. ")",
     "/dr mode known||level - ranks from your spellbook, or every rank up to your level (now " .. ns.db.rankMode .. ")",
     "/dr numbers game||data - amounts from the game's own tooltips, or estimated from the addon's data (now "
       .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")",
@@ -619,7 +840,7 @@ local function PrintHelp()
   for _, line in ipairs(lines) do DEFAULT_CHAT_FRAME:AddMessage("  " .. line) end
 end
 
-local RESTART = "restart the game fully to load the one-button helpers: a /reload does not load new addon files."
+local RESTART = "restart the game fully to load all of the addon: a /reload does not load new addon files."
 
 function ns.PrintHelperStatus()
   if not ns.HelpersLoaded() then
@@ -644,6 +865,8 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     ns.UI.Toggle()
   elseif cmd == "help" then
     PrintHelp()
+  elseif cmd == "options" or cmd == "settings" or cmd == "config" then
+    if ns.SettingsPage then ns.SettingsPage.Open() else ns.Print(RESTART) end
   elseif TOGGLES[cmd] then
     local toggle = TOGGLES[cmd]
     local value
@@ -657,15 +880,37 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
     end
     if toggle.set then toggle.set(value) else ns.db[toggle.key] = value end
     ns.Print(toggle.name .. " " .. OnOff(ns.db[toggle.key]))
+  elseif cmd == "minimum" then
+    local percent = tonumber((arg:gsub("%%$", "")))
+    if not percent or percent < 0 or percent > 100 then
+      ns.Print(("usage: /dr minimum <0-100> (now %d)"):format(ns.db.glowMinimum))
+      return
+    end
+    ns.SetGlowMinimum(percent)
+    ns.Print(("a rank glows when at least %d%% of it would land"):format(ns.db.glowMinimum))
+  elseif cmd == "refresh" then
+    local percent = tonumber((arg:gsub("%%$", "")))
+    if not percent or percent < 0 or percent > 100 then
+      ns.Print(("usage: /dr refresh <0-100> (now %d)"):format(ns.db.hotRefreshPercent))
+      return
+    end
+    ns.SetHotRefresh(percent)
+    ns.Print(("your heal over time glows again in its last %d%%"):format(ns.db.hotRefreshPercent))
+  elseif cmd == "group" then
+    local count = tonumber(arg)
+    if not count or count < ns.GROUP_MIN or count > ns.GROUP_MAX then
+      ns.Print(("usage: /dr group <%d-%d> (now %d)"):format(ns.GROUP_MIN, ns.GROUP_MAX, ns.db.glowGroup))
+      return
+    end
+    ns.SetGlowGroup(count)
+    ns.Print(("group heals glow when %d of your group are hurt"):format(ns.db.glowGroup))
   elseif cmd == "mode" then
     if arg ~= "known" and arg ~= "level" then
       ns.Print("usage: /dr mode known||level (now " .. ns.db.rankMode .. ")")
       return
     end
-    ns.db.rankMode = arg
+    ns.SetRankMode(arg)
     ns.Print("ranks counted: " .. (arg == "known" and "from your spellbook" or "every rank up to your level"))
-    ns.RefreshHelpers()
-    ns.UI.Refresh()
   elseif cmd == "check" then
     ns.ScanActionBars(nil, true)
   elseif cmd == "numbers" then
@@ -673,12 +918,10 @@ SlashCmdList.DOWNRANKFOREVER = function(msg)
       ns.Print("usage: /dr numbers game||data (now " .. (ns.db.gameNumbers ~= false and "game" or "data") .. ")")
       return
     end
-    ns.db.gameNumbers = arg == "game"
+    ns.SetGameNumbers(arg == "game")
     ns.Print("numbers " .. (arg == "game"
       and "from the game's own tooltips where it gives them"
       or "estimated from the addon's data"))
-    ns.RefreshHelpers()
-    ns.UI.Refresh()
   elseif cmd == "helper" then
     local valid = false
     for _, mode in ipairs(ns.HELPER_MODES) do
@@ -745,6 +988,16 @@ local function LoadSettings()
     if mode.key == db.helper then helperOk = true end
   end
   if not helperOk then db.helper = DEFAULTS.helper end
+  if not (db.glowMinimum >= 0 and db.glowMinimum <= 100 and db.glowMinimum % 1 == 0) then
+    db.glowMinimum = DEFAULTS.glowMinimum
+  end
+  if not (db.hotRefreshPercent >= 0 and db.hotRefreshPercent <= 100 and db.hotRefreshPercent % 1 == 0) then
+    db.hotRefreshPercent = DEFAULTS.hotRefreshPercent
+  end
+  db.hotRefresh = nil -- seconds, before it became a share
+  if not (db.glowGroup >= ns.GROUP_MIN and db.glowGroup <= ns.GROUP_MAX and db.glowGroup % 1 == 0) then
+    db.glowGroup = DEFAULTS.glowGroup
+  end
   local pos = db.position
   if pos ~= nil and not (type(pos) == "table" and type(pos[1]) == "string" and type(pos[2]) == "string"
       and type(pos[3]) == "number" and type(pos[4]) == "number") then

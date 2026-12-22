@@ -173,6 +173,7 @@ for (const cls of Object.keys(list)) {
       tab: s.tab,
       icon: s.icon,
       kind: s.kind,
+      group: s.group === true || undefined, // heals several people at once
       school: ranks[0].school,
       ranks: ranks.map((x) => x.r),
     };

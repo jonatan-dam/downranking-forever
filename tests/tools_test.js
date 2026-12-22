@@ -64,6 +64,11 @@ refuses('a level that is not a whole number', (d) => { d.classes.priest[0].ranks
 refuses('a max level with code in it', (d) => { d.classes.priest[0].ranks[0].max_level = '60 } os.exit() {'; });
 refuses('the part type "constructor"', (d) => { d.classes.priest[0].ranks[0].parts[0].type = 'constructor'; });
 
+const group = generate((d) => { d.classes.priest[0].group = true; });
+check(group.ok && group.lua.includes('group = true'), 'a group heal is marked', group.printed + group.lua);
+const notGroup = generate((d) => { d.classes.priest[0].group = 'true, x = os.exit()'; });
+check(notGroup.ok && !notGroup.lua.includes('os.exit'), 'only a plain true marks one', notGroup.printed + notGroup.lua);
+
 const plain = generate((d) => { d.classes.priest[0].name = 'Слово Тьмы: "Боль" \\'; });
 check(plain.ok && plain.lua.includes('name = "Слово Тьмы: \\"Боль\\" \\\\"'), 'a plain name is written, escaped',
   plain.printed + plain.lua);
@@ -77,6 +82,12 @@ for (const build of ['../../x', '1.60.1', '1.60.1.70959&product=wow', '1.60.1.70
   check(run.status === 1 && !fs.existsSync(path.join(dir, 'db2')) && !fs.existsSync(outFile),
     `the build ${JSON.stringify(build)} is refused`, (run.stdout || '') + (run.stderr || ''));
 }
+
+// A curve's brightness is hidden from addons: in game, comparing it is an
+// error. The smoke test's stand-ins can be compared, so this reads the code.
+const glow = fs.readFileSync(path.join(root, 'Glow.lua'), 'utf8');
+const compared = glow.split('\n').filter((line) => /\balphas?(\[[^\]]*\])?\s*(==|~=|<|>)|(==|~=|<|>)=?\s*alphas?\b/.test(line));
+check(compared.length === 0, 'the glow never compares a brightness', compared.join('\n'));
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failures === 0 ? 'tools test passed' : `${failures} tools failures`);

@@ -61,7 +61,8 @@ local function RowOnEnter(self)
   local spell = rank.spell
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:AddLine(("%s (%s)"):format(ns.GetSpellName(spell), ns.RankLabel(rank)), 1, 0.82, 0)
-  local source = "Estimated from the addon's data"
+  local source = res.talented and "Estimated from the addon's data, with your talents as your tooltips show them"
+    or "Estimated from the addon's data"
   if res.source == "game" then
     source = "Numbers from the game"
   elseif self.live and res.gameMana then
@@ -220,7 +221,10 @@ local function Summary(spell, analysis)
       end
     end
   else
-    notes[#notes + 1] = "Estimated from the addon's data for this level and spell power."
+    local talented = analysis.results[1] and analysis.results[1].talented
+    notes[#notes + 1] = talented
+      and "Estimated from the addon's data for this level and spell power, with your talents as your tooltips show them."
+      or "Estimated from the addon's data for this level and spell power."
     if analysis.level > ns.MEASURED_TO then
       notes[#notes + 1] = ("Above level %d the penalty extends the rule measured in the beta."):format(ns.MEASURED_TO)
     end
@@ -234,7 +238,7 @@ local function Summary(spell, analysis)
   if spell.unverified then
     notes[#notes + 1] = "This spell's numbers are not confirmed yet."
   end
-  notes[#notes + 1] = "Crits and talents raise every rank by the same share, so they do not change which rank is best."
+  notes[#notes + 1] = "Crits raise every rank by the same share, so they do not change which rank is best."
   lines[#lines + 1] = ns.Color("9d9d9d", table.concat(notes, " "))
   return table.concat(lines, "\n")
 end
@@ -303,6 +307,18 @@ local function CreateMainFrame()
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOP", 0, -18)
   title:SetText("Downrank Forever")
+
+  if ns.SettingsPage then
+    local options = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    options:SetSize(80, 22)
+    options:SetPoint("TOPLEFT", LIST_X, -16)
+    options:SetText("Settings")
+    options:SetScript("OnClick", function()
+      if not InCombatLockdown() then f:Hide() end
+      ns.SettingsPage.Open()
+    end)
+    f.optionsButton = options
+  end
 
   -- Controls: class, level, spell power.
   -- The class dropdown uses the client's menu system, as Questie and
@@ -535,7 +551,8 @@ function UI.Refresh()
   frame.headers.perSecond:SetText(ns.SpeedLabel(spell))
   frame.modeText:SetText(("%s, %s"):format(
     ns.UsesSpellbook(spell, level) and "Your spellbook" or "Ranks by level",
-    analysis.live and "game numbers" or "estimated"))
+    analysis.live and "game numbers"
+      or (analysis.results[1] and analysis.results[1].talented) and "estimated with your talents" or "estimated"))
 
   for i, res in ipairs(analysis.results) do
     local row = frame.rows[i]
@@ -575,6 +592,11 @@ end
 function UI.Toggle()
   if not frame then frame = CreateMainFrame() end
   frame:SetShown(not frame:IsShown())
+end
+
+function UI.Show()
+  if not frame then frame = CreateMainFrame() end
+  frame:Show()
 end
 
 function UI.Open(spell)

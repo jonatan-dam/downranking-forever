@@ -82,10 +82,13 @@ function Mock:HasFocus() return false end
 function Mock:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
 local ANCHORS = { TOPLEFT = true, TOP = true, TOPRIGHT = true, LEFT = true, CENTER = true, RIGHT = true,
   BOTTOMLEFT = true, BOTTOM = true, BOTTOMRIGHT = true }
-function Mock:SetPoint(point, relativeTo, relativePoint)
+function Mock:SetPoint(point, relativeTo, relativePoint, offsetX)
   assert(ANCHORS[point], "SetPoint: unknown anchor " .. tostring(point))
   if type(relativePoint) == "string" then assert(ANCHORS[relativePoint], "SetPoint: unknown anchor " .. relativePoint) end
+  self.anchor = { point = point, to = relativeTo, x = offsetX or 0 }
 end
+function Mock:SetSize(width, height) self.width, self.height = width, height end
+function Mock:GetWidth() return self.width end
 -- StatusBar: the range and value are kept, so tests can work out the fill.
 function Mock:SetMinMaxValues(low, high)
   assert(type(low) == "number" and type(high) == "number" and high > low, "SetMinMaxValues needs a range")
@@ -184,16 +187,22 @@ local world = { combat = false, target = true, health = 740, maxHealth = 1000, s
 function InCombatLockdown() return world.combat end
 function GetShapeshiftForm() return world.form or 0 end
 function IsShiftKeyDown() return true end
-function UnitExists(unit) return unit == "target" and world.target end
+-- world.party: { [unit] = health } of you and your party, for the group heals.
+function UnitExists(unit)
+  if world.party and unit ~= "target" then return world.party[unit] ~= nil end
+  return unit == "target" and world.target
+end
 function UnitCanAssist() return world.friendly ~= false end
 function UnitIsDeadOrGhost() return false end
+-- In a fight unless a test says otherwise (world.affecting = false).
+function UnitAffectingCombat() return world.affecting ~= false end
 function UnitIsFriend() return true end
 function UnitIsUnit(a, b)
   return world.selfTarget == true and ((a == "target" and b == "player") or (a == "player" and b == "target"))
 end
 function UnitInParty() return world.inGroup ~= false end
 function UnitInRaid() return nil end
-function UnitHealth() return world.health end
+function UnitHealth(unit) return world.party and world.party[unit] or world.health end
 function UnitHealthMax() return world.maxHealth end
 function GetCVarBool(name)
   if name == "autoSelfCast" then return world.selfCast end
@@ -219,6 +228,11 @@ C_Spell = {
       local res = ns.EvaluateRank(rank, level, 200)
       return ("Heals a friendly target for %d to %d and another %d over 21 sec."):format(
         math.floor(res.parts[1].low), math.floor(res.parts[1].high), math.floor(res.parts[2].amount))
+    end
+    if rank and rank.spell.key == "rejuvenation" and probe.rejuvenation and not probe.unloaded[id] then -- talented: longer and bigger
+      local res = ns.EvaluateRank(rank, level, 200)
+      return ("Heals the target for %d over %d sec."):format(
+        math.floor(res.total * probe.rejuvenation.factor), probe.rejuvenation.duration)
     end
     if not rank or rank.spell.key ~= "healing-wave" or probe.unloaded[id] then return "" end
     local res = ns.EvaluateRank(rank, level, 200, (probe.rank1NoPenalty and rank.rank == 1) and 1 or nil)
@@ -274,6 +288,29 @@ C_Timer = {
     if timers.queue then timers[#timers + 1] = fn else fn() end
   end,
 }
+-- Tickers are kept, and a test fires them by hand.
+local tickers = {}
+C_Timer.NewTicker = function(seconds, fn)
+  assert(seconds >= 0.1, "a ticker that is not too fast")
+  local ticker = { fn = fn, seconds = seconds, Cancel = function(self) self.cancelled = true end }
+  tickers[#tickers + 1] = ticker
+  return ticker
+end
+local function tick()
+  local ran = 0
+  for _, ticker in ipairs(tickers) do
+    if not ticker.cancelled then
+      ran = ran + 1
+      ticker.fn()
+    end
+  end
+  return ran
+end
+local function tickerSeconds() -- of the one running
+  for _, ticker in ipairs(tickers) do
+    if not ticker.cancelled then return ticker.seconds end
+  end
+end
 local function flushTimers()
   timers.queue = false
   local pending = {}
@@ -362,6 +399,45 @@ function DeleteMacro(index)
 end
 function PickupMacro(index) log("pickup macro " .. index) end
 
+-- The game's Settings window. page.items is what the addon put on its page.
+local page = { items = {}, buttons = {}, titles = {} }
+Settings = {
+  VarType = { Boolean = "boolean", Number = "number", String = "string" },
+  RegisterVerticalLayoutCategory = function(name)
+    page.name = name
+    return { GetID = function() return 77 end },
+      { AddInitializer = function(_, item) table.insert(item.click and page.buttons or page.titles, item) end }
+  end,
+  RegisterProxySetting = function(category, variable, varType, name, default, get, set)
+    assert(category:GetID() == 77 and variable:find("^DOWNRANKFOREVER_[%u]+$"), "a setting's category and variable")
+    assert(type(default) == varType and type(get()) == varType, variable .. ": default and value are a " .. varType)
+    return { variable = variable, name = name, default = default, get = get, set = set }
+  end,
+  CreateCheckbox = function(_, setting, tip) page.items[setting.variable] = { setting = setting, tip = tip } end,
+  CreateSliderOptions = function(low, high, step)
+    return { low = low, high = high, step = step, SetLabelFormatter = function(self, _, fn) self.format = fn end }
+  end,
+  CreateSlider = function(_, setting, options, tip)
+    page.items[setting.variable] = { setting = setting, options = options, tip = tip }
+  end,
+  CreateControlTextContainer = function()
+    local data = {}
+    return { Add = function(_, value, label) data[#data + 1] = { value = value, label = label } end,
+      GetData = function() return data end }
+  end,
+  CreateDropdown = function(_, setting, options, tip)
+    page.items[setting.variable] = { setting = setting, choices = options(), tip = tip }
+  end,
+  RegisterAddOnCategory = function() page.registered = (page.registered or 0) + 1 end,
+  OpenToCategory = function(id) page.opened = id end,
+}
+MinimalSliderWithSteppersMixin = { Label = { Right = 2 } }
+function CreateSettingsButtonInitializer(name, text, click, tip, searchTags)
+  assert(searchTags == false, "a button with search tags taints the game's options search")
+  return { name = name, text = text, click = click, tip = tip }
+end
+function CreateSettingsListSectionHeaderInitializer(title) return { title = title } end
+
 ---------------------------------------------------------------------------
 -- Load the addon
 ---------------------------------------------------------------------------
@@ -372,10 +448,11 @@ if io and io.lines then
     if line:match("%.lua%s*$") then files[#files + 1] = line:match("^%s*(.-)%s*$") end
   end
 else -- minimal Lua builds (e.g. fengari) have no io.lines
-  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Glow.lua", "Macros.lua",
+  files = { "Data.lua", "Engine.lua", "Core.lua", "Live.lua", "Tooltip.lua", "UI.lua", "Gates.lua", "Forecast.lua", "Glow.lua", "Macros.lua",
+    "Settings.lua",
     "Probe.lua" }
 end
-assert(#files == 9, "expected 9 files in the toc")
+assert(#files == 12, "expected 12 files in the toc")
 for _, file in ipairs(files) do
   local chunk = assert(loadfile(file))
   chunk(ADDON, ns)
@@ -427,13 +504,18 @@ local function logged(pattern)
 end
 
 -- Saved settings from an older or damaged file: wrong types are reset, valid values kept.
-DownrankForeverDB = { tooltip = "yes", missing = false, rankMode = "sometimes", position = { "CENTER", 5 }, probe = 3 }
+DownrankForeverDB = { tooltip = "yes", missing = false, rankMode = "sometimes", position = { "CENTER", 5 }, probe = 3,
+  hotRefresh = 3 }
 eventFrame:Fire("OnEvent", "ADDON_LOADED", ADDON)
 eventFrame:Fire("OnEvent", "PLAYER_LOGIN")
 check(ns.db and ns.db.tooltip == true and ns.db.rankMode == "known", "defaults applied")
 check(ns.db.missing == false, "a valid saved setting is kept")
 check(ns.db.position == nil and ns.db.probe == nil, "a damaged position and probe report are dropped")
 ns.db.missing = true
+check(ns.db.glowMinimum == 50 and ns.db.glowGroup == 3 and ns.db.hotRefreshPercent == 20 and ns.db.hotRefresh == nil,
+  "the glow's defaults, and the seconds of a test version are dropped")
+ns.db.glowMinimum = 0 -- most tests below light a rank at any missing health
+ns.db.hotRefreshPercent = 0 -- and keep a heal over time dark until it ends
 check(eventFrame.events.SPELLS_CHANGED, "SPELLS_CHANGED registered")
 check(eventFrame.events.UNIT_AURA == "player,target", "UNIT_AURA registered for you and your target, got "
   .. tostring(eventFrame.events.UNIT_AURA))
@@ -1423,7 +1505,7 @@ do
   auras.target = { [774] = { spellId = 774, sourceUnit = "player" } }
   eventFrame:Fire("OnEvent", "UNIT_AURA", "target")
   check(litButtons() == "", "your Rejuvenation (rank 1) on the target: rank 2 does not glow, got " .. litButtons())
-  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation yes;"),
+  check(ns.Glow.DebugText():find("heals over time running: Rejuvenation yes, its end hidden;"),
     "the record says yours is running, got " .. ns.Glow.DebugText())
 
   auras.target[774].sourceUnit = "party1"
@@ -1516,6 +1598,32 @@ do
   clock.now = 212.5
   ns.Glow.Request()
   check(litButtons() == "1", "after 12 seconds it glows again, got " .. litButtons())
+  -- Talents make Rejuvenation last 15 seconds: the game's description says
+  -- so, and your cast is remembered that long.
+  probe.rejuvenation = { factor = 1.74, duration = 15 }
+  ns.Glow.Invalidate()
+  clock.now = 300
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-talented", 1058)
+  check(litButtons() == "" and ns.Glow.DebugText():find("Rejuvenation remembered, 15 s left"),
+    "a talented cast is remembered for 15 s, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  clock.now = 314
+  ns.Glow.Request()
+  check(litButtons() == "", "14 seconds on, a talented Rejuvenation still runs, got " .. litButtons())
+  clock.now = 315.5
+  ns.Glow.Request()
+  check(litButtons() == "1", "after 15 seconds it glows again, got " .. litButtons())
+  -- A rank whose text the game has not loaded yet lasts as long as the others.
+  probe.unloaded[1058] = true
+  ns.Glow.Invalidate()
+  clock.now = 400
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-unloaded", 1058)
+  check(ns.Glow.DebugText():find("Rejuvenation remembered, 15 s left"),
+    "an unread rank takes the read ranks' 15 s, got " .. ns.Glow.DebugText())
+  probe.unloaded[1058] = nil
+  probe.rejuvenation = nil
+  ns.Glow.ForgetHotsForTest()
+  clock.now = 212.5
+  ns.Glow.Invalidate()
   -- A new target does not carry what was cast on the old one.
   eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-5", 1058)
   check(litButtons() == "", "cast again: it does not glow, got " .. litButtons())
@@ -1570,6 +1678,268 @@ do
   world.combat = false
   ns.Glow.ForgetHotsForTest()
 
+  -- With names, your heal over time is remembered on the person, not on "target".
+  do
+    local names = { player = "Me", target = "Anna" }
+    local surnames = {} -- [first name] = surname, given as Forever does
+    function UnitName(unit) return names[unit], surnames[names[unit]] end
+    function UnitGUID(unit) return names[unit] and "Player-1-" .. names[unit] end
+    local function target(name)
+      names.target = name
+      eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+    end
+    local function cast(name, id, landedID)
+      eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SENT", "player", name, "cast-" .. id, 1058)
+      return function() eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-" .. id, landedID or 1058) end
+    end
+    local function fresh()
+      ns.Glow.ForgetHotsForTest()
+      target("Anna")
+      check(litButtons() == "1", "Anna has none of yours: it glows, got " .. litButtons())
+    end
+    auras.target, world.combat, clock.now = nil, true, 1000
+    target("Anna")
+    cast("Anna", "a")()
+    check(litButtons() == "", "cast on Anna: it does not glow, got " .. litButtons())
+    target("Bob")
+    check(litButtons() == "1", "Bob has none: it glows, got " .. litButtons())
+    target("Anna")
+    check(litButtons() == "", "back to Anna: hers is still known, got " .. litButtons())
+    check(table.concat(ns.Glow.BarLines(), "\n"):find("last heal over time cast: Rejuvenation rank 2, 0 s ago, by name; the game showed its spell ID,"
+      .. " showed its cast ID, and said when it was sent"), "/dr health tells how the cast was seen, got "
+      .. table.concat(ns.Glow.BarLines(), "\n"))
+    -- Only one of name and GUID readable in the fight is enough.
+    local realGUID = UnitGUID
+    UnitGUID = function() return "hidden GUID" end
+    issecretvalue = function(value) return value == "hidden GUID" end
+    ns.Glow.Request()
+    check(litButtons() == "", "a hidden GUID: the name still tells, got " .. litButtons())
+    UnitGUID = realGUID
+    issecretvalue = function(value) return value == "Anna" end
+    ns.Glow.Request()
+    check(litButtons() == "", "a hidden name: the GUID still tells, got " .. litButtons())
+    issecretvalue = nil
+    -- The target changes between the button press and the landing.
+    fresh()
+    local land = cast("Anna", "b")
+    target("Bob")
+    land()
+    check(litButtons() == "1", "it landed on Anna, so Bob still glows, got " .. litButtons())
+    target("Anna")
+    check(litButtons() == "", "and Anna does not, got " .. litButtons())
+    -- A cast on yourself while Anna is targeted, and on someone who is no unit.
+    fresh()
+    cast("Me", "c")()
+    check(litButtons() == "1", "cast on yourself: Anna still glows, got " .. litButtons())
+    cast("Carl-Realm", "d")()
+    check(table.concat(ns.Glow.BarLines(), "\n"):find("by name, no unit (its shape: xxxx-xxxxx)", 1, true),
+      "/dr health shows the shape of a name no unit has, never the name")
+    target("Carl")
+    check(litButtons() == "", "cast on Carl by a macro, then targeted, got " .. litButtons())
+    -- The landing hides its spell ID, or also its cast ID: what was sent tells.
+    for _, hide in ipairs({ { [7777] = true }, { [7777] = true, ["cast-e"] = true } }) do
+      fresh()
+      issecretvalue = function(value) return hide[value] == true end
+      cast("Anna", "e", 7777)()
+      check(litButtons() == "", "a hidden spell ID: the sent cast tells, got " .. litButtons())
+      issecretvalue = nil
+    end
+    -- The name hidden: whoever the heal lands on now.
+    fresh()
+    issecretvalue = function(value) return value == "hidden name" end
+    cast("hidden name", "f")()
+    check(litButtons() == "", "a hidden target name: your target, got " .. litButtons())
+    issecretvalue = nil
+    -- Units' names and GUIDs hidden, though the cast says whom it was aimed at.
+    ns.Glow.ForgetHotsForTest()
+    issecretvalue = function(value) return value == "Anna" or value == "Player-1-Anna" end
+    cast("Anna-Realm", "g")()
+    check(litButtons() == "", "nobody can be told by name: the one you heal, got " .. litButtons())
+    target("Bob")
+    check(litButtons() == "1", "and no longer after a target change, got " .. litButtons())
+    issecretvalue = nil
+    -- Not with the mouse on someone: they may be the one aimed at.
+    fresh()
+    local realExists, realSame = UnitExists, UnitIsUnit
+    UnitExists = function(unit) return unit == "mouseover" or realExists(unit) end
+    UnitIsUnit = function(one, other) return one ~= "mouseover" and realSame(one, other) end
+    issecretvalue = function(value) return value == "Anna" or value == "Player-1-Anna" end
+    cast("Dora", "k")()
+    check(litButtons() == "1", "aimed at someone under the mouse: your target still glows, got " .. litButtons())
+    UnitExists, UnitIsUnit, issecretvalue = realExists, realSame, nil
+    -- Another spell lands with its ID hidden: Rejuvenation did not land again.
+    fresh()
+    cast("Anna", "h")()
+    clock.now = clock.now + 10
+    issecretvalue = function(value) return value == 7777 end
+    eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-other", 7777)
+    issecretvalue = nil
+    clock.now = clock.now + 2.5
+    ns.Glow.Request()
+    check(litButtons() == "1", "it ends when the cast's own time is up, got " .. litButtons())
+    -- One that failed is not taken for landed when something else lands.
+    fresh()
+    cast("Anna", "i")
+    issecretvalue = function(value) return value == 7777 end
+    eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-other", 7777)
+    issecretvalue = nil
+    check(litButtons() == "1", "a failed cast is not remembered, got " .. litButtons())
+    -- Two people of one name are told apart by their GUIDs.
+    fresh()
+    cast("Anna", "j")()
+    check(litButtons() == "", "cast on the first Anna, got " .. litButtons())
+    local oneGUID = UnitGUID
+    UnitGUID = function(unit) return unit == "target" and "Player-2-Anna" or oneGUID(unit) end
+    target("Anna")
+    check(litButtons() == "1", "another Anna has none, got " .. litButtons())
+    UnitGUID = oneGUID
+    target("Anna")
+    check(litButtons() == "", "the first one still does, got " .. litButtons())
+    -- With /dr refresh its ranks light again a few seconds before it ends.
+    fresh()
+    SlashCmdList.DOWNRANKFOREVER("refresh 25%")
+    local castAt = clock.now
+    cast("Anna", "r")()
+    clock.now = castAt + 12 - 3.1
+    ns.Glow.Request()
+    check(litButtons() == "", "more than a quarter of its 12 seconds left: dark, got " .. litButtons())
+    clock.now = castAt + 12 - 2.9
+    ns.Glow.Request()
+    check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation remembered, ending soon"),
+      "less than 3 seconds left: it glows, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+    -- The same with the aura the game shows out of combat.
+    ns.Glow.ForgetHotsForTest()
+    world.combat = false
+    auras.target = { [1058] = { sourceUnit = "player", expirationTime = clock.now + 2.9 } }
+    ns.Glow.Request()
+    check(litButtons() == "1" and ns.Glow.DebugText():find("Rejuvenation ending soon"), "an aura ending soon glows, got " .. litButtons())
+    auras.target[1058].expirationTime = clock.now + 3.1
+    ns.Glow.Request()
+    check(litButtons() == "", "one with longer to go does not, got " .. litButtons())
+    auras.target, world.combat = nil, true
+    -- The game refuses a lower rank over your own higher one that still ticks
+    -- ("a more powerful spell is already active"): rank 1 stays dark then.
+    do
+      local health = world.health
+      knownIDs[1430] = true
+      ns.RefreshKnown()
+      actions[2], actions[3] = { "spell", 774 }, { "spell", 1430 }
+      eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED")
+      ns.Glow.ForgetHotsForTest()
+      ns.Glow.Invalidate()
+      auras.target, world.combat, world.health = nil, true, world.maxHealth - 10
+      ns.Glow.Request()
+      check(litButtons() == "2", "a small wound, none ticking: rank 1 glows, got " .. litButtons())
+      local at = clock.now
+      cast("Anna", "s")() -- rank 2
+      check(litButtons() == "", "rank 2 just cast: dark, got " .. litButtons())
+      clock.now = at + 10
+      ns.Glow.Request()
+      check(litButtons() == "1", "rank 2 ending: rank 2 glows, as rank 1 is refused, got " .. litButtons())
+      clock.now = at + 12.5
+      ns.Glow.Request()
+      check(litButtons() == "2", "it ended: rank 1 glows again, got " .. litButtons())
+      -- The same by the aura, with its end shown or known from your cast.
+      world.combat = false
+      auras.target = { [1430] = { sourceUnit = "player", expirationTime = clock.now + 2 } }
+      ns.Glow.Request()
+      check(litButtons() == "3", "rank 3's aura ending: only rank 3 is left, got " .. litButtons())
+      auras.target[1430].expirationTime = nil
+      ns.Glow.Request()
+      check(litButtons() == "3", "its end hidden but remembered: the same, got " .. litButtons())
+      auras.target, world.combat, world.health = nil, true, health
+      actions[2], actions[3], knownIDs[1430] = nil, nil, nil
+      ns.RefreshKnown()
+      eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED")
+      ns.Glow.ForgetHotsForTest()
+      ns.Glow.Invalidate()
+    end
+    -- Forever has surnames: UnitName gives the two parts, a cast the full name.
+    do
+      surnames.Me, surnames.Anna = "Myself", "Smith"
+      for _, full in ipairs({ "Anna Smith", "Anna Smith-Realm", "Anna-Smith", "Anna", "Anna-Realm" }) do
+        fresh()
+        cast(full, "full")()
+        check(litButtons() == "", "cast on " .. full .. ": Anna is known, got " .. litButtons())
+      end
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("by first name; "), "a realm for a surname: by first name")
+      -- You and your target share a first name: the surname tells.
+      surnames.Me, names.player = nil, "Anna"
+      UnitName = function(unit) return names[unit], unit == "player" and "Jones" or surnames[names[unit]] end
+      fresh()
+      cast("Anna Jones", "jones")()
+      check(litButtons() == "1", "cast on yourself, Anna Jones: Anna Smith still glows, got " .. litButtons())
+      UnitName = function(unit) return names[unit], surnames[names[unit]] end
+      names.player, surnames.Me = "Me", "Myself"
+      -- An enemy targeted, or yourself: the heal is on you.
+      target("Me")
+      world.friendly = false
+      ns.Glow.ForgetHotsForTest()
+      ns.Glow.Request()
+      check(litButtons() == "1", "an enemy of your name, none on you: it glows, got " .. litButtons())
+      cast("Me Myself", "w")()
+      check(litButtons() == "", "your heal is on you, not on the enemy, got " .. litButtons())
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("by name; .* remembered by player;"
+        .. " your casts seen since login: %d+ sent, %d+ landed; the one you would heal is known by player"),
+        "and /dr health says so, got " .. table.concat(ns.Glow.BarLines(), "\n"))
+      -- A name in a shape never seen: alone and with no friend targeted, it is you.
+      ns.Glow.ForgetHotsForTest()
+      local realExists = UnitExists
+      UnitExists = function(unit) return unit == "target" end
+      cast("Sir Me", "odd")()
+      check(litButtons() == "", "an odd name while alone: you, got " .. litButtons())
+      check(table.concat(ns.Glow.BarLines(), "\n"):find("as no unit has the name (its shape: xxx xx)", 1, true), "and its shape is told")
+      ns.Glow.ForgetHotsForTest()
+      UnitExists = function(unit) return unit == "target" or unit == "party1" end
+      cast("Sir Me", "party")()
+      check(litButtons() == "1", "in a party it may be anyone, got " .. litButtons())
+      UnitExists = realExists
+      -- A pet of your first name only is targeted: your full name fits you better.
+      world.friendly, surnames.Me, names.player = nil, nil, "Anna"
+      UnitName = function(unit) return names[unit], unit == "player" and "Jones" or nil end
+      fresh()
+      cast("Anna Jones", "pet")()
+      check(litButtons() == "1", "cast on yourself, not on the pet Anna, got " .. litButtons())
+      UnitName = function(unit) return names[unit], surnames[names[unit]] end
+      names.player = "Me"
+      -- The game's own separator, whatever it is.
+      Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "_" } }
+      local one, two = ns.NameParts("Anna_Smith-Realm")
+      check(one == "Anna" and two == "Smith", "the game's separator splits a name, got " .. tostring(one) .. ", " .. tostring(two))
+      Constants = nil
+      surnames.Me, surnames.Anna = nil, nil
+      target("Me")
+      world.friendly = false
+      ns.Glow.ForgetHotsForTest()
+      issecretvalue = function(value) return value == "Me" end
+      cast("Me-Realm", "x")()
+      check(litButtons() == "", "your own name hidden: still you, got " .. litButtons())
+      issecretvalue, world.friendly = nil, nil
+      ns.Glow.ForgetHotsForTest()
+      target("Anna")
+      cast("Anna", "y")() -- as the checks below expect
+    end
+    output = {}
+    for _, bad in ipairs({ "", "-1", "101", "soon" }) do SlashCmdList.DOWNRANKFOREVER("refresh " .. bad) end
+    check(ns.db.hotRefreshPercent == 25 and logged("usage: /dr refresh <0%-100>"), "a bad number changes nothing")
+    SlashCmdList.DOWNRANKFOREVER("refresh 0")
+    -- Auras can be hidden outside your own fight: "no" is then not believed.
+    world.combat = false
+    C_Secrets = { ShouldAurasBeSecret = function() return true end }
+    ns.Glow.Request()
+    check(litButtons() == "", "auras hidden out of combat: still remembered, got " .. litButtons())
+    output = {}
+    SlashCmdList.DOWNRANKFOREVER("health")
+    check(logged("auras hidden by rule: all true, Rejuvenation missing"), "/dr health lists which auras are hidden")
+    check(logged("name readable") and logged("GUID readable") and not logged("Anna"), "and whether names show, without them")
+    C_Secrets = nil
+    ns.Glow.Request()
+    check(litButtons() == "1", "shown again: the game's no is believed, got " .. litButtons())
+    ns.db.healthChecks = nil
+    ns.Glow.ForgetHotsForTest()
+    UnitName, UnitGUID = nil, nil
+  end
+
   C_UnitAuras, ns.playerClass = nil, realClass
   knownIDs[774], knownIDs[1058] = nil, nil
   ns.RefreshKnown()
@@ -1586,6 +1956,604 @@ end
 
 issecretvalue, C_CurveUtil, UnitHealthPercent, Enum.LuaCurveType, UnitHealthMissing = nil, nil, nil, nil, nil
 ns.Glow.Invalidate()
+
+-- A rank waits until enough of it would land. Bars: rank 1 (heals 70),
+-- rank 3 (261), rank 5 (499).
+do
+  local function at(missing)
+    world.health = 1000 - missing
+    ns.Glow.Request()
+    return litButtons()
+  end
+  SlashCmdList.DOWNRANKFOREVER("minimum 50")
+  for _, case in ipairs({ { 1, "" }, { 34, "" }, { 35, "1" }, { 70, "1" }, { 130, "1" }, { 131, "2" }, { 261, "2" },
+    { 262, "3" }, { 900, "3" } }) do
+    check(at(case[1]) == case[2], ("at 50 percent, %d missing: expected %q, got %q"):format(case[1], case[2], at(case[1])))
+  end
+  SlashCmdList.DOWNRANKFOREVER("minimum 100%")
+  for _, case in ipairs({ { 69, "" }, { 70, "1" }, { 260, "1" }, { 261, "2" }, { 498, "2" }, { 499, "3" } }) do
+    check(at(case[1]) == case[2], ("at 100 percent, %d missing: expected %q, got %q"):format(case[1], case[2], at(case[1])))
+  end
+  output = {}
+  for _, bad in ipairs({ "", "-1", "101", "half" }) do SlashCmdList.DOWNRANKFOREVER("minimum " .. bad) end
+  check(ns.db.glowMinimum == 100 and logged("usage: /dr minimum <0%-100>"), "a bad minimum changes nothing")
+
+  -- The curves and the gates use the same bands.
+  local list = {}
+  for i, size in ipairs({ 70, 261, 499 }) do list[i] = { mana = i * 30, rank = { rank = i }, instantLow = size } end
+  local bands = ns.Glow.MissingBands(list, 0.5)
+  check(bands[list[1]][1] == 34 and bands[list[1]][2] == 130 and bands[list[2]][2] == 261 and bands[list[3]][1] == 261
+    and bands[list[3]][2] == nil, "bands at 50 percent join up")
+  local percent = ns.Glow.Bands(list, 1000, 0.5)
+  check(math.abs(percent[list[1]][1][2] - 0.9655) < 1e-9, "as percent, rank 1 starts at 35 missing, got "
+    .. tostring(percent[list[1]][1][2]))
+  SlashCmdList.DOWNRANKFOREVER("minimum 0")
+  check(at(1) == "1" and at(0) == "", "at 0 percent any missing health lights, full health does not")
+  at(260)
+end
+
+-- Ranks you cannot cast now do not glow. Bars: rank 1, rank 3, rank 5.
+do
+  local noMana, cooldowns, calls = {}, {}, 0
+  C_Spell.IsSpellUsable = function(id)
+    calls = calls + 1
+    return not noMana[id], noMana[id] == true
+  end
+  C_Spell.GetSpellCooldown = function(id) return cooldowns[id] or { startTime = 0, duration = 0 } end
+  world.health = 300 -- missing 700: the biggest
+  ns.Glow.Request()
+  check(litButtons() == "3" and calls == 3, "each rank is asked about once an update, got " .. litButtons() .. ", " .. calls)
+  noMana[hw5.id] = true
+  eventFrame:Fire("OnEvent", "SPELL_UPDATE_USABLE")
+  check(litButtons() == "2", "no mana for rank 5: rank 3 is the biggest you can cast, got " .. litButtons())
+  check(ns.Glow.DebugText():find("not castable: 1 ranks without the mana, 0 on cooldown;"), "the record counts it, got "
+    .. ns.Glow.DebugText())
+  noMana[hw1.id], noMana[hw3.id] = true, true
+  ns.Glow.Request()
+  check(litButtons() == "", "no mana for any: nothing glows, got " .. litButtons())
+  noMana = {}
+  clock.now = 2000
+  cooldowns[hw5.id] = { startTime = 1999, duration = 1.5 }
+  ns.Glow.Request()
+  check(litButtons() == "3", "the global cooldown is not a cooldown, got " .. litButtons())
+  cooldowns[hw5.id] = { startTime = 1999, duration = 6 }
+  timers.queue = true
+  eventFrame:Fire("OnEvent", "SPELL_UPDATE_COOLDOWN")
+  flushTimers()
+  check(litButtons() == "2", "on cooldown: the next rank, got " .. litButtons())
+  cooldowns[hw5.id] = nil
+  -- What the game hides or refuses is not taken for a no.
+  issecretvalue = function(value) return value == "hidden" end
+  C_Spell.IsSpellUsable = function() return "hidden", "hidden" end
+  C_Spell.GetSpellCooldown = function() return { startTime = "hidden", duration = "hidden" } end
+  ns.Glow.Request()
+  check(litButtons() == "3" and ns.Glow.DebugText():find("0 on cooldown, some hidden by the game;"),
+    "hidden answers: it glows as before, got " .. litButtons() .. " / " .. ns.Glow.DebugText())
+  -- Hidden there, but your own mana is readable: that is compared instead.
+  function UnitPower(unit, kind) return unit == "player" and kind == 0 and 100 or 0 end
+  ns.Glow.Request()
+  check(litButtons() == "2", "100 mana pays for rank 3 but not rank 5, got " .. litButtons())
+  UnitPower = function() return "hidden" end
+  ns.Glow.Request()
+  check(litButtons() == "3", "hidden mana too: it glows as before, got " .. litButtons())
+  UnitPower, issecretvalue = nil, nil
+  C_Spell.IsSpellUsable = function() error("not now") end
+  ns.Glow.Request()
+  check(litButtons() == "3", "a refused answer: it glows as before, got " .. litButtons())
+  C_Spell.IsSpellUsable, C_Spell.GetSpellCooldown = nil, nil
+  world.health = 740
+  ns.Glow.Request()
+end
+
+-- Mouseover healing: the glow follows the friend under your mouse.
+do
+  local people = { player = { 1000 }, target = { 740 }, mouseover = nil } -- health; missing 0, 260
+  local real = { UnitExists, UnitHealth, UnitCanAssist, UnitIsDeadOrGhost, UnitIsUnit }
+  function UnitExists(unit) return people[unit] ~= nil end
+  function UnitHealth(unit) return people[unit][1] end
+  function UnitCanAssist(_, unit) return not people[unit].enemy end
+  function UnitIsDeadOrGhost(unit) return people[unit].dead == true end
+  function UnitIsUnit(a, b) return people[a] ~= nil and people[a] == people[b] end
+  local function over(person)
+    people.mouseover = person
+    eventFrame:Fire("OnEvent", "UPDATE_MOUSEOVER_UNIT")
+    return litButtons()
+  end
+  ns.Glow.Request()
+  check(litButtons() == "2" and over({ 300 }) == "2", "off: the mouse changes nothing, got " .. litButtons())
+  check(tick() == 0, "and nothing is polled")
+  SlashCmdList.DOWNRANKFOREVER("mouseover on")
+  check(ns.db.mouseover and litButtons() == "3", "on: 700 missing under the mouse, got " .. litButtons())
+  people.mouseover[1] = 950
+  check(tick() == 1 and litButtons() == "1", "their health is followed, got " .. litButtons())
+  people.mouseover = nil -- the mouse leaves: no event
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "the mouse left: your target again, got " .. litButtons())
+  check(over({ 300, enemy = true }) == "2", "an enemy under the mouse: your target, got " .. litButtons())
+  check(over({ 0, dead = true }) == "2", "a dead friend under the mouse: your target, got " .. litButtons())
+  check(over(people.player) == "", "yourself under the mouse, unhurt, got " .. litButtons())
+  people.mouseover = nil -- off your own frame again: no event
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "the mouse left you: your target again, got " .. litButtons())
+  -- Whether they are in your group may be hidden; their health still counts.
+  local realParty = UnitInParty
+  UnitInParty = function(unit) return unit == "mouseover" and "hidden answer" or realParty(unit) end
+  issecretvalue = function(value) return value == "hidden answer" end
+  over({ 300 })
+  check(ns.HealUnit() == "mouseover", "a hidden party answer loses nobody")
+  UnitInParty, issecretvalue = realParty, nil
+  over(nil)
+  check(over(people.target) == "2" and tick() == 0, "your target under the mouse needs no polling, got " .. litButtons())
+  people.target = nil
+  check(over({ 740 }) == "2", "without a target, got " .. litButtons())
+  people.target = { 740 }
+  over(nil)
+
+  -- The game's own mouseover casting counts too, while its key is held.
+  SlashCmdList.DOWNRANKFOREVER("mouseover off")
+  local realCVar, held, key = GetCVarBool, false, "NONE"
+  GetCVarBool = function(name) return name == "enableMouseoverCast" end
+  function GetModifiedClick(action) return action == "MOUSEOVERCAST" and key end
+  function IsModifiedClick(action) return action == "MOUSEOVERCAST" and held end
+  check(over({ 300 }) == "3", "the game casts on mouseover: the glow follows, got " .. litButtons())
+  key = "SHIFT"
+  eventFrame:Fire("OnEvent", "MODIFIER_STATE_CHANGED", "LSHIFT", 0)
+  check(litButtons() == "2", "only with a key that is not held, got " .. litButtons())
+  held = true
+  eventFrame:Fire("OnEvent", "MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+  check(litButtons() == "3", "with the key held, got " .. litButtons())
+  GetCVarBool, GetModifiedClick, IsModifiedClick = realCVar, nil, nil
+
+  -- The macros.
+  local best = { rank = { rank = 3 }, mana = 1 }
+  local fast, tiny = { rank = { rank = 5 } }, { rank = { rank = 1 }, available = true, verdict = "keep" }
+  local function body(name, kind)
+    local spell = { key = "x", name = name, kind = kind, ranks = { { id = 999901 } } }
+    return ns.Macros.Body(spell, { best = best, fastest = fast, results = { tiny } })
+  end
+  local off = body("Healing Wave", "heal")
+  check(off == "#showtooltip\n/cast [mod:shift] Healing Wave(Rank 5); [mod:ctrl] Healing Wave(Rank 1); Healing Wave(Rank 3)",
+    "without mouseover the macro is as before, got " .. off)
+  ns.db.mouseover = true
+  check(body("Healing Wave", "heal") == "#showtooltip\n/cast [mod:shift,@mouseover,help,nodead][mod:shift] Healing Wave(Rank 5);"
+    .. " [mod:ctrl,@mouseover,help,nodead][mod:ctrl] Healing Wave(Rank 1); [@mouseover,help,nodead][] Healing Wave(Rank 3)",
+    "each clause tries the mouseover first, got " .. body("Healing Wave", "heal"))
+  check(not body("Frostbolt", "damage"):find("mouseover"), "a damage macro has no friendly mouseover")
+  for length, expected in pairs({ [30] = "ctrl", [31] = "shift", [60] = "shift", [100] = "over", [215] = "plain" }) do
+    local text = body(string.rep("x", length), "heal")
+    check(#text <= 255, "never over the limit, got " .. #text)
+    local got = text:find("mod:ctrl") and "ctrl" or text:find("mod:shift") and "shift" or text:find("mouseover") and "over" or "plain"
+    check(got == expected, ("a name of %d: expected %s, got %s (%d)"):format(length, expected, got, #text))
+  end
+  ns.db.mouseover = false
+  UnitExists, UnitHealth, UnitCanAssist, UnitIsDeadOrGhost, UnitIsUnit = real[1], real[2], real[3], real[4], real[5]
+  ns.Glow.Request()
+end
+
+-- The damage to come counts as missing. Bars: rank 1 (heals 70, 1.5 s cast),
+-- rank 3 (261, 2.5 s), rank 5 (499, 3 s), so it looks 3 seconds ahead.
+do
+  local F = ns.Forecast
+  -- The formula: a steady 100 damage every 2 seconds is 50 per second.
+  local sum = 0
+  for i = 0, 200 do sum = sum + 100 * F.Weight(i * 2 + 1, 1e6) end
+  check(math.abs(sum - 50) < 1, "steady hits give their rate, got " .. sum)
+  check(F.Weight(0, 100) > F.Weight(4, 100) and math.abs(F.Weight(4, 100) / F.Weight(0, 100) - math.exp(-1)) < 1e-9,
+    "a hit fades with age")
+  check(F.Weight(0, 0) == F.Weight(0, F.MIN_WATCHED) and F.Weight(0, 0) < 0.5, "a first hit alone is no panic")
+  -- Several attackers: more hits than are kept, in less than three seconds.
+  for _, every in ipairs({ 0.1, 0.2, 0.4, 1 }) do
+    F.Forget("target")
+    clock.now = 2900
+    for _ = 1, 30 do
+      clock.now = clock.now + every
+      F.AddHit("target", 100)
+    end
+    local ratio = F.Rate(F.Recent("target")) / (100 / every)
+    check(ratio > 0.75 and ratio < 1.25, ("a hit every %.1f s: %.0f%% of the true rate"):format(every, ratio * 100))
+  end
+  F.Forget("target")
+  check(F.Ahead({ { instantLow = 1, cast = 0, rank = {} } }) == ns.GCD, "an instant heal looks a global cooldown ahead")
+  check(F.Ahead({ { cast = 0, rank = { duration = 12 } } }) == F.HOT_AHEAD, "a heal over time looks a little further")
+  check(F.Ahead({ { instantLow = 1, cast = 1.5, rank = {} }, { instantLow = 1, cast = 3, rank = {} } }) == 3,
+    "ranks of one spell look as far as the slowest")
+
+  local function hit(unit, amount, action)
+    eventFrame:Fire("OnEvent", "UNIT_COMBAT", unit, action or "WOUND", "", amount, 1)
+  end
+  clock.now = 3000
+  world.health = 800 -- missing 200
+  ns.Glow.Request()
+  check(litButtons() == "2" and tick() == 0, "no hits: 200 missing is rank 3, got " .. litButtons())
+  hit("target", 300, "HEAL")
+  hit("party3", 300)
+  hit("nameplate4", 300)
+  check(litButtons() == "2", "a heal, or a hit on someone else, changes nothing, got " .. litButtons())
+  hit("target", 100)
+  local rate = 100 * F.Weight(0, 0)
+  check(200 + 3 * rate > 261 and litButtons() == "3", "a hit of 100: more than rank 3 heals is needed, got " .. litButtons())
+  clock.now = 3008
+  check(tick() == 1 and litButtons() == "2", "without more hits it fades, got " .. litButtons())
+  clock.now = 3011
+  check(tick() == 1 and litButtons() == "2" and tick() == 0, "and is forgotten, got " .. litButtons())
+  hit("target", 100)
+  check(litButtons() == "3", "hit again, got " .. litButtons())
+  eventFrame:Fire("OnEvent", "PLAYER_TARGET_CHANGED")
+  check(litButtons() == "2", "a new target was not hit, got " .. litButtons())
+  -- Without a heal on the bars nothing is asked over and over.
+  do
+    local saved = { actions[1], actions[2], actions[3] }
+    actions[1], actions[2], actions[3] = nil, nil, nil
+    eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    hit("target", 100)
+    check(tick() == 0, "no heals on the bars: hits start no ticker")
+    actions[1], actions[2], actions[3] = saved[1], saved[2], saved[3]
+    eventFrame:Fire("OnEvent", "ACTIONBAR_SLOT_CHANGED", 1)
+    check(tick() == 1, "with them they do")
+  end
+  -- Out of combat no more damage is coming: a fall, or the end of a fight.
+  world.affecting = false
+  hit("target", 100)
+  check(litButtons() == "2" and not F.Recent("target"), "out of combat a hit counts for nothing, got " .. litButtons())
+  world.affecting = nil
+  ns.Glow.Request()
+  check(litButtons() == "3", "the game saying so a moment late loses no hit, got " .. litButtons())
+  for _ = 1, 20 do hit("target", 100) end
+  check(#F.Recent("target") == F.MAX_HITS, "only the newest hits are kept")
+  SlashCmdList.DOWNRANKFOREVER("forecast off")
+  check(not ns.db.forecast and litButtons() == "2", "/dr forecast off, got " .. litButtons())
+  SlashCmdList.DOWNRANKFOREVER("forecast on")
+  F.Forget("target")
+
+  -- With health and hits hidden the gates add them up. The test works out
+  -- where the game would put each window.
+  function UnitHealthMissing() return world.maxHealth - world.health end
+  local hiddenNow = {}
+  issecretvalue = function(value) return value == world.health or value == world.maxHealth or hiddenNow[value] == true end
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- makes the gates
+  world.combat = true
+  -- How much of the glow each button shows, 0 to 1.
+  local function shares()
+    local out = {}
+    for i = 1, 3 do
+      local gate, kind = ns.Glow.TestGate(barButtons[i])
+      check(kind == "forecast", "a forecast gate, got " .. tostring(kind))
+      local stop = 0
+      for _, bar in ipairs(gate.bars) do stop = stop + BarFill(bar) * bar.width end
+      check(gate.band.anchor.to == gate.bars[#gate.bars].barTexture, "the window hangs from the last bar")
+      local left = stop + gate.band.anchor.x
+      local right = left + gate.band.width
+      local shown = math.max(0, math.min(right, gate.size) - math.max(left, -gate.size)) / (2 * gate.size)
+      out[i] = BarFill(gate.any) == 1 and shown or 0
+    end
+    return out
+  end
+  local function expect(needed, what)
+    local got = shares()
+    local pick = needed <= 70 and 1 or needed <= 261 and 2 or 3
+    for i = 1, 3 do
+      check(math.abs(got[i] - (i == pick and 1 or 0)) < 0.01, ("%s, %.1f needed: rank on button %d, got %.2f %.2f %.2f")
+        :format(what, needed, pick, got[1], got[2], got[3]))
+    end
+  end
+  for _, missing in ipairs({ 1, 30, 55, 150, 250, 400, 900 }) do
+    world.health = 1000 - missing
+    F.Forget("target")
+    local rateNow = 0
+    clock.now = clock.now + 100
+    local began = clock.now
+    for i, amount in ipairs({ 11.5, 47, 133, 333 }) do
+      clock.now = began + (i - 1) * 1.5
+      hiddenNow[amount] = true
+      hit("target", amount)
+      rateNow = 0
+      for j, earlier in ipairs({ 11.5, 47, 133, 333 }) do
+        if j <= i then rateNow = rateNow + earlier * F.Weight((i - j) * 1.5, clock.now - began) end
+      end
+      local needed = missing + 3 * rateNow
+      -- Near an edge two ranks share the glow: checked below.
+      if math.abs(needed - 70) > 4 and math.abs(needed - 261) > 4 then expect(needed, missing .. " missing, " .. i .. " hits") end
+    end
+  end
+  check(ns.Glow.DebugText():find("^glow: forecast, unit target") and ns.Glow.DebugText():find("4 recent hits, amounts hidden"),
+    "the record says so, got " .. ns.Glow.DebugText())
+  -- The windows meet: around an edge the two ranks show one glow between them.
+  local needle = 1.25
+  hiddenNow[needle] = true
+  F.Forget("target")
+  world.health = 1000 - 260
+  hit("target", needle)
+  local near = shares()
+  check(near[2] > 0 and near[3] > 0 and math.abs(near[2] + near[3] - 1) < 0.01, ("at an edge the glow is shared, got %.2f and %.2f")
+    :format(near[2], near[3]))
+  -- Any wound is enough for the smallest rank at 0 percent, and shows it whole.
+  F.Forget("target")
+  hiddenNow[0.01] = true
+  world.health = 1000 - 1
+  hit("target", 0.01)
+  check(shares()[1] == 1, "1 missing: all of the smallest rank's glow, got " .. shares()[1])
+  -- The game refuses to place a window once: it is placed the next time.
+  do
+    local gate = ns.Glow.TestGate(barButtons[2])
+    local setPoint, placed = gate.band.SetPoint, 0
+    gate.band.SetPoint = function() error("refused") end
+    SlashCmdList.DOWNRANKFOREVER("minimum 60")
+    check(not ns.Glow.TestGate(barButtons[2]), "a gate that could not be placed is closed")
+    gate.band.SetPoint = function(...)
+      placed = placed + 1
+      return setPoint(...)
+    end
+    ns.Glow.Request() -- the same band again
+    check(ns.Glow.TestGate(barButtons[2]) == gate and placed == 1, "and placed at the next update, got " .. placed)
+    gate.band.SetPoint = nil
+    SlashCmdList.DOWNRANKFOREVER("minimum 0")
+  end
+  world.health = 1000 -- unhurt, though under attack
+  ns.Glow.Request()
+  local none = shares()
+  check(none[1] + none[2] + none[3] == 0, "at full health nothing glows")
+  -- The hits fade: the plain gates take over.
+  world.health = 800
+  clock.now = clock.now + 20
+  ns.Glow.Request()
+  check(select(2, ns.Glow.TestGate(barButtons[2])) == "band", "without recent hits the bands are back")
+  -- A button without a forecast gate, such as one first shown in combat, falls back to its band.
+  hit("target", needle)
+  check(select(2, ns.Glow.TestGate(barButtons[2])) == "forecast", "a new hit brings it back")
+  -- The hits of a party member count when they are under your mouse.
+  F.Forget("target")
+  hit("party2", needle)
+  local realIsUnit = UnitIsUnit
+  UnitIsUnit = function(one, other) return one == "mouseover" and other == "party2" end
+  check(F.Recent("mouseover") and not F.Recent("target"), "the mouseover is known by the party member they are")
+  UnitIsUnit = function(one, other) return one == "target" and other == "party2" end
+  hit("party2", needle)
+  clock.now = clock.now + 1
+  hit("target", needle)
+  check(#F.Recent("target") == 2, "a new target in your party keeps the hits from before")
+  clock.now = clock.now + 1
+  eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
+  hit("target", needle)
+  hit("party2", needle)
+  check(#F.Recent("target") == 2, "and a change of the party does not lose your target's")
+  F.Forget("party2")
+  F.Forget("target")
+  UnitIsUnit = realIsUnit
+  eventFrame:Fire("OnEvent", "GROUP_ROSTER_UPDATE")
+  check(not F.Recent("party2"), "a new group starts afresh")
+
+  issecretvalue, UnitHealthMissing = nil, nil
+  world.combat, world.health = false, 740
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(litButtons() == "2", "readable again, got " .. litButtons())
+end
+
+-- The settings page: every option shows its value and changes it.
+do
+  check(page.name == "Downrank Forever" and page.registered == 1 and #page.titles == 3, "the page is registered once")
+  local function item(key) return page.items["DOWNRANKFOREVER_" .. key:upper()] end
+  for _, key in ipairs({ "mouseover", "forecast", "glowInForms", "tooltip", "missing", "alerts", "gameNumbers" }) do
+    local option = item(key)
+    check(option and #option.tip > 20, key .. " is on the page, with a tooltip")
+    local before = ns.db[key]
+    check(option.setting.get() == before, key .. " shows its value")
+    option.setting.set(not before)
+    check(ns.db[key] == not before and option.setting.get() == not before, key .. " is changed")
+    option.setting.set(before)
+  end
+  check(item("rankMode").setting.get() == true, "ranks are from your spellbook")
+  item("rankMode").setting.set(false)
+  check(ns.db.rankMode == "level", "or every rank by level")
+  item("rankMode").setting.set(true)
+  item("glowMinimum").setting.set(34.9999996)
+  check(ns.db.glowMinimum == 35 and item("glowMinimum").options.format(34.9999996) == "35%", "a slider's value is made whole")
+  item("glowMinimum").setting.set(0)
+  item("hotRefreshPercent").setting.set(30.2)
+  check(ns.db.hotRefreshPercent == 30 and item("hotRefreshPercent").options.format(30) == "30%", "the refresh slider")
+  item("hotRefreshPercent").setting.set(0)
+  item("glowGroup").setting.set(4)
+  check(ns.db.glowGroup == 4 and item("glowGroup").options.low == 2 and item("glowGroup").options.high == 5, "the group slider")
+  item("glowGroup").setting.set(3)
+  local helper, mode = item("helper"), ns.db.helper
+  check(#helper.choices == 4 and helper.setting.get() == mode, "the helpers are a dropdown")
+  helper.setting.set("off")
+  check(ns.db.helper == "off" and litButtons() == "", "no helpers: the glow is off")
+  helper.setting.set(mode)
+  check(litButtons() == "2", "and back on, got " .. litButtons())
+
+  DownrankForeverFrame:Hide()
+  page.buttons[1].click()
+  check(DownrankForeverFrame:IsShown(), "its button opens the rank table")
+  DownrankForeverFrame.optionsButton:Fire("OnClick")
+  check(page.opened == 77 and not DownrankForeverFrame:IsShown(), "the window's button opens the page")
+  page.opened = nil
+  SlashCmdList.DOWNRANKFOREVER("options")
+  check(page.opened == 77, "/dr options opens it")
+  page.opened, world.combat, output = nil, true, {}
+  SlashCmdList.DOWNRANKFOREVER("options")
+  check(not page.opened and logged("open out of combat"), "not in combat")
+  world.combat = false
+
+  -- A client without sliders: the other options are still there, and it says so.
+  local realSlider = Settings.CreateSlider
+  Settings.CreateSlider = nil
+  page.items = {}
+  local other = setmetatable({}, { __index = ns })
+  assert(loadfile("Settings.lua"))(ADDON, other)
+  other.SettingsPage.Register()
+  check(item("forecast") and item("helper") and not item("glowMinimum"), "options the client lacks are left out")
+  output = {}
+  other.SettingsPage.Open()
+  check(logged("not on the settings page on this client: Glow when this much of a heal lands, Light a heal over time again before it ends, People hurt"), "and named")
+  Settings.CreateSlider = realSlider
+  SlashCmdList.DOWNRANKFOREVER("") -- the window is open again for the tests below
+end
+
+-- A group heal glows by how many of your group are hurt, not by one person.
+do
+  local realClass, realSpell = ns.playerClass, C_Spell.IsSpellInRange
+  local savedActions = { actions[1], actions[2], actions[3] }
+  local wg = { spellRank("DRUID", "wild-growth", 1), spellRank("DRUID", "wild-growth", 2) }
+  ns.playerClass, level, ns.db.glowMinimum = "DRUID", 60, 100
+  knownIDs[wg[1].id], knownIDs[wg[2].id] = true, true
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = { "spell", wg[1].id }, { "spell", wg[2].id }, nil
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED") -- rescans the bars
+  local analysis = ns.AnalyzeForPlayer(wg[1].spell)
+  local small = math.ceil(ns.Glow.PerPerson(analysis.results[1]))
+  local big = math.ceil(ns.Glow.PerPerson(analysis.results[2]))
+  check(wg[1].spell.group and small > 100 and big > small, "Wild Growth is a group heal with two sizes")
+
+  world.maxHealth = 3000
+  local function party(...) -- how much each of you is missing, you first
+    world.party = {}
+    for i, missing in ipairs({ ... }) do world.party[i == 1 and "player" or "party" .. (i - 1)] = 3000 - missing end
+    ns.Glow.Invalidate()
+  end
+  world.health = 100 -- your target is nearly dead, which is not what decides
+  ns.Glow.Invalidate()
+  check(litButtons() == "", "alone, a group heal never glows, got " .. litButtons())
+  party(2000, 0, 0, 0, 0)
+  check(litButtons() == "", "one hurt of five: no group heal, got " .. litButtons())
+  party(small, small, small, 0, 0)
+  check(litButtons() == "1", "three hurt enough for the small rank, got " .. litButtons())
+  party(small, small, small - 1, 0, 0)
+  check(litButtons() == "", "the third would waste some of it, got " .. litButtons())
+  party(big, big, small, big, 0)
+  check(litButtons() == "2", "three hurt enough for the big rank, got " .. litButtons())
+  party(big, big, small, 0, 0)
+  check(litButtons() == "1", "only two hurt that much: the small rank, got " .. litButtons())
+
+  SlashCmdList.DOWNRANKFOREVER("minimum 50")
+  party(small, math.ceil(small / 2), math.ceil(small / 2), 0, 0)
+  check(litButtons() == "1", "at 50 percent, half of it landing on each is enough, got " .. litButtons())
+  party(small, math.ceil(small / 2), math.ceil(small / 2) - 1, 0, 0)
+  check(litButtons() == "", "and a point less is not, got " .. litButtons())
+  SlashCmdList.DOWNRANKFOREVER("minimum 100")
+  party(big, big, small, 0, 0)
+
+  -- The dead and those out of range do not count.
+  local realDeadCheck = UnitIsDeadOrGhost
+  UnitIsDeadOrGhost = function(unit) return unit == "party1" end
+  ns.Glow.Request()
+  check(litButtons() == "", "a dead member does not count, got " .. litButtons())
+  UnitIsDeadOrGhost = realDeadCheck
+  C_Spell.IsSpellInRange = function(_, unit) return unit ~= "party2" end
+  ns.Glow.Request()
+  check(litButtons() == "", "one out of range does not count, got " .. litButtons())
+  C_Spell.IsSpellInRange = function() return nil end
+  ns.Glow.Request()
+  check(litButtons() == "1", "an unknown range counts, got " .. litButtons())
+  C_Spell.IsSpellInRange = realSpell
+
+  SlashCmdList.DOWNRANKFOREVER("group 2")
+  check(ns.db.glowGroup == 2 and litButtons() == "2", "/dr group 2: two are hurt for the big rank, got " .. litButtons())
+  output = {}
+  for _, bad in ipairs({ "", "1", "6", "x" }) do SlashCmdList.DOWNRANKFOREVER("group " .. bad) end
+  check(ns.db.glowGroup == 2 and logged("usage: /dr group <2%-5>"), "a bad number changes nothing")
+  SlashCmdList.DOWNRANKFOREVER("group 3")
+
+  -- The game sends no health events for the party: the glow asks by itself.
+  world.party.party2 = 3000
+  check(litButtons() == "1", "nothing changed yet")
+  check(tick() == 1 and litButtons() == "", "a ticker follows the party's health, got " .. litButtons())
+
+  check(tickerSeconds() == 1, "slowly at rest")
+  world.combat = true
+  ns.Glow.Request()
+  check(tickerSeconds() == 0.2, "and fast in a fight")
+  world.combat = false
+  -- One walks out of range and comes back: no event tells of either.
+  party(big, big, small)
+  C_Spell.IsSpellInRange = function(_, unit) return unit ~= "party2" end
+  check(tick() == 1 and litButtons() == "", "one of three walked off, got " .. litButtons())
+  C_Spell.IsSpellInRange = realSpell
+  check(tick() == 1 and litButtons() == "1", "and came back, got " .. litButtons())
+  party(big, big)
+  check(tick() == 0, "a group too small for it is not followed")
+
+  -- With all health hidden the gates decide. Here the test works out where
+  -- the game would put the windows, and whether each covers the button.
+  function UnitHealthMissing(unit) return world.maxHealth - UnitHealth(unit) end
+  issecretvalue = function(value) return type(value) == "number" and value > 900 and value <= 3000 end -- every health
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  local function covers(window, bars, gate)
+    local full = 0
+    for _, bar in ipairs(bars) do
+      local fill = BarFill(bar)
+      check(fill == 0 or fill == 1, "a bar is full or empty")
+      full = full + fill
+    end
+    check(window.anchor.to == bars[5].barTexture and window.anchor.point == "LEFT", "a window hangs from its chain")
+    local left = full * gate.reach + window.anchor.x
+    local right = left + window.width
+    local all, none = left <= -gate.size and right >= gate.size, right <= -gate.size or left >= gate.size
+    check(all or none, ("a window covers all of the glow or nothing, got %s to %s"):format(left, right))
+    return all
+  end
+  local function groupGates()
+    local out = {}
+    for i = 1, 2 do
+      local gate, kind = ns.Glow.TestGate(barButtons[i])
+      out[i] = not gate and "-" or kind ~= "group" and "?"
+        or (covers(gate.enough, gate.hurt, gate) and covers(gate.fewer, gate.worse, gate)) and "1" or "0"
+    end
+    return table.concat(out, ",")
+  end
+  local s, b = small, big
+  for _, count in ipairs({ 2, 3, 4, 5 }) do
+    SlashCmdList.DOWNRANKFOREVER("group " .. count)
+    for _, amounts in ipairs({ { 0, 0, 0, 0, 0 }, { s, s, 0, 0, 0 }, { s, s, s, 0, 0 }, { b, b, s, 0, 0 }, { b, b, b, 0, 0 },
+      { s - 1, s, s, s, 0 }, { b, s, b, s, b }, { s, s, s, s, s }, { b, b, b, b, b }, { 0, b, b - 1, b, b } }) do
+      party(amounts[1], amounts[2], amounts[3], amounts[4], amounts[5])
+      local hurt, worse = 0, 0
+      for _, missing in ipairs(amounts) do
+        if missing >= s then hurt = hurt + 1 end
+        if missing >= b then worse = worse + 1 end
+      end
+      local expected = (hurt >= count and worse < count and "1" or "0") .. "," .. (worse >= count and "1" or "0")
+      check(groupGates() == expected, ("%d needed, missing %s: expected %s, got %s"):format(
+        count, table.concat(amounts, " "), expected, groupGates()))
+    end
+  end
+  SlashCmdList.DOWNRANKFOREVER("group 3")
+  party(b, b)
+  check(groupGates() == "-,-", "a group of two never has three hurt, got " .. groupGates())
+  party(s, s, s)
+  check(groupGates() == "1,0", "a group of three, got " .. groupGates())
+  check(ns.Glow.DebugText():find("group heals: Wild Growth 3 of 3 needed"), "the record says so, got " .. ns.Glow.DebugText())
+
+  -- Just cast: not lit again while it runs.
+  clock.now = 500
+  eventFrame:Fire("OnEvent", "UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", wg[1].id)
+  check(groupGates() == "-,-", "your Wild Growth runs: it does not glow, got " .. groupGates())
+  -- A quarter of its 7 seconds is 1.75; its 3-second cast comes on top.
+  SlashCmdList.DOWNRANKFOREVER("refresh 25")
+  clock.now = 502.1
+  ns.Glow.Request()
+  check(groupGates() == "-,-", "4.9 seconds left: dark, got " .. groupGates())
+  clock.now = 502.4
+  ns.Glow.Request()
+  check(groupGates() == "1,0" and ns.Glow.DebugText():find("Wild Growth 3 of 3 needed, yours ending soon"),
+    "4.6 left, its last quarter and its cast: it glows, got " .. groupGates() .. " / " .. ns.Glow.DebugText())
+  SlashCmdList.DOWNRANKFOREVER("refresh 0")
+  check(groupGates() == "-,-", "with /dr refresh 0 dark again, got " .. groupGates())
+  clock.now = 507.5
+  ns.Glow.Request()
+  check(groupGates() == "1,0", "it ended: it glows again, got " .. groupGates())
+
+  -- Chain Heal: three targets at most, judged by what it heals on average.
+  local chain = ns.EvaluateRank(spellRank("SHAMAN", "chain-heal", 1), 60, 0)
+  check(math.abs(ns.Glow.PerPerson(chain) - chain.first * 1.75 / 3) < 0.01, "Chain Heal counts its average target")
+
+  issecretvalue, UnitHealthMissing, world.party = nil, nil, nil
+  world.health, world.maxHealth, ns.playerClass, level, ns.db.glowMinimum = 740, 1000, realClass, 30, 0
+  knownIDs[wg[1].id], knownIDs[wg[2].id] = nil, nil
+  ns.RefreshKnown()
+  actions[1], actions[2], actions[3] = savedActions[1], savedActions[2], savedActions[3]
+  ns.Glow.ForgetHotsForTest()
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  ns.Glow.Invalidate()
+  check(litButtons() == "2" and tick() == 0, "the shaman's bars glow again, without a ticker, got " .. litButtons())
+end
 
 -- /dr health asks for each value on its own and saves what it found.
 output = {}
@@ -1663,6 +2631,25 @@ do
   world.combat, world.form = false, 1
   eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
   check(litButtons() == "", "back in the form, hidden again, got " .. litButtons())
+
+  -- In a form a button may show an empty slot that holds a heal once you
+  -- shift out, and gates cannot be made in a fight: it gets them now.
+  function UnitHealthMissing() return 0 end
+  local paged = NewObject("CheckButton", "ActionButton6")
+  paged.action = 6
+  local function gateInCombat()
+    world.combat = true
+    local gate = ns.Gates.Get(paged, "forecast")
+    world.combat = false
+    return gate
+  end
+  world.form = nil
+  eventFrame:Fire("OnEvent", "PLAYER_REGEN_ENABLED")
+  check(not gateInCombat(), "out of a form an empty button needs no forecast gate")
+  world.form = 1
+  ns.Glow.Request()
+  check(gateInCombat(), "in a form it gets one")
+  paged.shown, UnitHealthMissing = false, nil
 end
 local formsBox = frame.helperDropdown.menuEntries[5]
 check(formsBox.checkbox and not formsBox.isSelected(), "the helper dropdown has the forms checkbox, unticked")
@@ -1865,6 +2852,148 @@ do
   local found = ns.ReadDescription(text, rank, model)
   check(found and found[1].low == low and found[1].high == high,
     ("Holy Nova reads %d to %d, got %s"):format(low, high, found and (found[1].low .. " to " .. found[1].high) or "nothing"))
+end
+
+-- Talents raise a heal over time far above the data, and lengthen it: the
+-- druid's Rejuvenation and Regrowth (probe at level 56). The text's duration
+-- is never taken for the amount, and is read as the game's duration.
+do
+  local rank = spellRank("DRUID", "rejuvenation", 9)
+  local model = ns.EvaluateRank(rank, 56, 0)
+  for _, case in ipairs({ { 1, 12 }, { 1.74, 15 }, { 2.5, 15 } }) do
+    local shown = math.floor(model.total * case[1])
+    local found = ns.ReadDescription(("Heals the target for %d over %d sec."):format(shown, case[2]), rank, model)
+    check(found and found[1].value == shown and found[1].duration == case[2],
+      ("Rejuvenation x%s over %d s reads %d, got %s over %s"):format(tostring(case[1]), case[2], shown,
+        found and tostring(found[1].value) or "nothing", found and tostring(found[1].duration) or "-"))
+  end
+  check(ns.ReadDescription("Heals the target over 15 sec.", rank, model) == nil, "a duration alone is no amount")
+  local inYards = ns.ReadDescription(("Heals the target within 30 yards for %d."):format(math.floor(model.total * 1.74)), rank, model)
+  check(inYards and inYards[1].duration == nil, "a range in yards is no duration")
+  local wg = spellRank("DRUID", "wild-growth", 1)
+  local wm = ns.EvaluateRank(wg, 56, 0)
+  for _, factor in ipairs({ 1, 1.21, 2 }) do
+    local shown = math.floor(wm.total * factor)
+    local wf = ns.ReadDescription(("Heals up to 5 friendly party or raid members within 15 yards of the target for %d over 7 sec."):format(shown), wg, wm)
+    check(wf and wf[1].value == shown and wf[1].duration == 7,
+      ("Wild Growth x%s reads %d over 7 s, got %s over %s"):format(tostring(factor), shown,
+        wf and tostring(wf[1].value) or "nothing", wf and tostring(wf[1].duration) or "-"))
+  end
+  local res
+  local savedText = C_Spell.GetSpellDescription
+  C_Spell.GetSpellDescription = function(id)
+    return id == rank.id and ("Heals the target for %d over 15 sec."):format(math.floor(model.total * 1.74)) or ""
+  end
+  res = ns.EvaluateLive(rank, 56, 0)
+  C_Spell.GetSpellDescription = savedText
+  check(res.source == "game" and res.duration == 15, "the game's duration is the rank's, got " .. tostring(res.duration))
+  check(ns.EvaluateRank(rank, 56, 0).duration == 12, "without a text the data's")
+  local regrowth = spellRank("DRUID", "regrowth", 9)
+  local rm = ns.EvaluateRank(regrowth, 56, 0)
+  local low, high = math.floor(rm.parts[1].low * 1.1), math.floor(rm.parts[1].high * 1.1)
+  local hot = math.floor(rm.parts[2].amount * 1.21 * 27 / 21)
+  local found = ns.ReadDescription(("Heals a friendly target for %d to %d and another %d over 27 sec."):format(low, high, hot),
+    regrowth, rm)
+  check(found and found[1].low == low and found[1].high == high and found[2].value == hot and found[2].duration == 27,
+    ("talented Regrowth reads %d to %d and %d over 27 s"):format(low, high, hot))
+end
+
+-- Talent factors: the ratio of the game's numbers to the data's that the
+-- ranks of a spell share. Texts as a level 56 druid's, at 0 spell power.
+do
+  local function entries(key, lvl, make)
+    local list = {}
+    for _, s in ipairs(ns.Spells.DRUID) do
+      if s.key == key then
+        for _, rank in ipairs(s.ranks) do
+          if rank.level <= lvl then
+            local model = ns.EvaluateRank(rank, lvl, 0)
+            list[#list + 1] = { numbers = ns.ParseNumbers(make(model, rank)), model = model, rank = rank }
+          end
+        end
+      end
+    end
+    return list
+  end
+  local function near(value, want) return value and math.abs(value / want - 1) < 0.02 end
+  local rejuv = ns.FindTalentFactors(entries("rejuvenation", 56, function(m)
+    return ("Heals the target for %d over 15 sec."):format(math.floor(m.total * 1.74))
+  end))
+  check(rejuv and near(rejuv[1], 1.74), "Rejuvenation's factor is 1.74, got " .. tostring(rejuv and rejuv[1]))
+  local regrowth = ns.FindTalentFactors(entries("regrowth", 56, function(m)
+    return ("Heals a friendly target for %d to %d and another %d over 27 sec."):format(
+      math.floor(m.parts[1].low * 1.1), math.floor(m.parts[1].high * 1.1), math.floor(m.parts[2].amount * 1.556))
+  end))
+  check(regrowth and near(regrowth[1], 1.1) and near(regrowth[2], 1.556),
+    ("Regrowth's factors are 1.1 and 1.556, got %s and %s"):format(tostring(regrowth and regrowth[1]), tostring(regrowth and regrowth[2])))
+  local plain = ns.FindTalentFactors(entries("healing-touch", 56, function(m)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low), math.floor(m.high))
+  end))
+  check(plain == nil, "without talents there is no factor, got " .. tostring(plain and plain[1]))
+  local growth = ns.FindTalentFactors(entries("wild-growth", 60, function(m)
+    return ("Heals up to 5 friendly party or raid members within 15 yards of the target for %d over 7 sec."):format(
+      math.floor(m.total * 1.21))
+  end))
+  check(growth and near(growth[1], 1.21), "Wild Growth's factor is 1.21, got " .. tostring(growth and growth[1]))
+  -- Another number that grows with the ranks: the factor nearer 1 wins.
+  local decoy = ns.FindTalentFactors(entries("rejuvenation", 56, function(m)
+    return ("Absorbs %d damage and heals the target for %d over 15 sec."):format(math.floor(m.total * 2), math.floor(m.total * 1.2))
+  end))
+  check(decoy and near(decoy[1], 1.2), "of two growing numbers the nearer is the amount, got " .. tostring(decoy and decoy[1]))
+  local one = entries("healing-touch", 1, function(m) return ("Heals for %d to %d."):format(math.floor(m.low), math.floor(m.high)) end)
+  check(#one == 1 and ns.FindTalentFactors(one) == nil, "one rank tells no factor")
+  local none = ns.FindTalentFactors(entries("healing-touch", 56, function() return "Heals a friendly target." end))
+  check(none == nil, "texts without amounts tell no factor")
+
+  -- A talent far above the data (+50%) is still read, and planning at another
+  -- level keeps it.
+  local savedText, savedClass = C_Spell.GetSpellDescription, ns.playerClass
+  ns.playerClass = "DRUID"
+  C_Spell.GetSpellDescription = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank or rank.spell.key ~= "healing-touch" then return "" end
+    local m = ns.EvaluateRank(rank, 56, 0)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low * 1.5), math.floor(m.high * 1.5))
+  end
+  local touch = spellRank("DRUID", "healing-touch", 5)
+  local m5 = ns.EvaluateRank(touch, 56, 0)
+  local res = ns.EvaluateLive(touch, 56, 0)
+  check(res.source == "game" and res.low == math.floor(m5.low * 1.5),
+    ("Healing Touch at +50%% reads %d, got %s from %s"):format(math.floor(m5.low * 1.5), tostring(res.low), res.source))
+  local plan = ns.AnalyzeSpell(touch.spell, 40, 0, function() return true end, ns.Evaluator(touch.spell, 40))
+  local m40 = ns.EvaluateRank(touch, 40, 0)
+  check(not plan.live and plan.results[5].talented and near(plan.results[5].total, m40.total * 1.5),
+    ("planning at level 40 keeps the talents: %d, got %s"):format(math.floor(m40.total * 1.5), tostring(plan.results[5].total)))
+  local scaled = ns.EvaluateRank(touch, 56, 0, nil, { 1.5 })
+  check(near(scaled.low, m5.low * 1.5) and near(scaled.high, m5.high * 1.5) and near(scaled.instantLow, m5.instantLow * 1.5)
+    and scaled.talented and not m5.talented, "a factor scales the range and the direct part")
+  -- In combat the factors found are not kept for planning.
+  ns.ForgetTalentsForTest()
+  world.combat = true
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "texts read in combat do not set the planning factors")
+  world.combat = false
+  -- New texts or spell power: worked out again. Without talents, none kept.
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) ~= ns.EvaluateRank, "out of combat they do")
+  C_Spell.GetSpellDescription = function(id)
+    local rank = ns.BySpellID[id]
+    if not rank or rank.spell.key ~= "healing-touch" then return "" end
+    local m = ns.EvaluateRank(rank, 56, 0)
+    return ("Heals a friendly target for %d to %d."):format(math.floor(m.low), math.floor(m.high))
+  end
+  ns.EvaluateLive(touch, 56, 0)
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "talents gone: planning uses the data again")
+  -- An analysis gathers the texts once, not once per rank.
+  local asked = 0
+  local plainText = C_Spell.GetSpellDescription
+  C_Spell.GetSpellDescription = function(id) asked = asked + 1; return plainText(id) end
+  ns.AnalyzeSpell(touch.spell, 56, 1, function() return true end, ns.EvaluateLive)
+  check(asked <= 2 * #touch.spell.ranks, ("an analysis asks for each text about twice, asked %d for %d ranks"):format(asked, #touch.spell.ranks))
+  ns.playerClass = "PRIEST"
+  check(ns.Evaluator(touch.spell, 40) == ns.EvaluateRank, "another class plans with the data")
+  C_Spell.GetSpellDescription, ns.playerClass = savedText, savedClass
+  ns.ForgetTalentsForTest()
 end
 
 C_Spell.GetSpellDescription, level = savedDescription, savedLevel
